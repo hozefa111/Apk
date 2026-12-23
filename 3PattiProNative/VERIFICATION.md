@@ -66,6 +66,16 @@ Certificate SHA-256:
 SHA-1: `E3:71:C5:BA:75:06:0A:3E:23:2E:81:76:80:78:1E:CA:1D:BF:49:0B`.
 Private keystore and password variables remain outside GitHub and APK artifacts.
 
+### Signing identity from 2.7.33 (December 2026)
+
+The original keystore could not be found, so the owner approved a new identity.
+Android refuses to install 2.7.33 or later over 2.7.32 or earlier: export the JSON
+and recovery backups from Settings, uninstall once, then install. Records already
+saved in Firebase are unaffected. Every later release must use this new key.
+
+New certificate SHA-256:
+`B9:85:86:38:87:EE:D8:05:EE:3B:51:A4:5B:CE:98:E8:BF:76:12:17:05:A5:E5:8C:C6:38:73:06:0E:B3:F6:8F`.
+
 ## Operating limits
 
 Portable archives are limited to 16 MB and validated before import/export. Firestore
