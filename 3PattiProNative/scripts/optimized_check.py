@@ -51,7 +51,8 @@ def scroll_to(pattern):
         node = find(pattern)
         if node is not None:
             return node
-        adb("shell", "input", "swipe", "500", "1200", "500", "700", "400")
+        width, height = map(int, re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size"))[-1])
+        adb("shell", "input", "swipe", str(width // 2), str(height * 7 // 10), str(width // 2), str(height * 4 // 10), "500")
         time.sleep(1)
     return wait(pattern, 1)
 
