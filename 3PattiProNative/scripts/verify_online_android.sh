@@ -13,6 +13,12 @@ case "${KALI_TEST_SHARD:-all}" in
     0|1) export KALI_SHARD_ARGS="-Pandroid.testInstrumentationRunnerArguments.numShards=2 -Pandroid.testInstrumentationRunnerArguments.shardIndex=$KALI_TEST_SHARD" ;;
     *) echo "Unsupported Android test shard" >&2; exit 2 ;;
 esac
+# The 3,000-round write measurement fills the device cache, so it runs last and alone:
+# the connected test task reinstalls the app, giving it (and nobody else) that state.
+export KALI_ISOLATED=true
+if [[ -z "${KALI_TEST_CLASS:-}" && "${KALI_TEST_SHARD:-all}" != "1" ]]; then
+    export KALI_ISOLATED='gradle -p "$KALI_PROJECT" --max-workers=2 -Dorg.gradle.jvmargs="-Xmx1024m -Dfile.encoding=UTF-8" -Pandroid.testInstrumentationRunnerArguments.kaliOnlineBackend=true -Pandroid.testInstrumentationRunnerArguments.writePerformance=true -Pandroid.testInstrumentationRunnerArguments.timeout_msec=180000 -Pandroid.testInstrumentationRunnerArguments.class=com.hozefa.threepattipro.nativeapp.FirebaseGatewayEmulatorTest#measuredWriteDeletePipelinePreservesExactData connectedSandboxAndroidTest'
+fi
 cd "$KALI_PROJECT"
 # A UI suite may wait for emulator network work longer than the device's idle
 # screen timeout. Keep the *test device* awake; never change production app flags.
@@ -53,4 +59,4 @@ collect_online_diagnostics() {
 trap collect_online_diagnostics EXIT
 firebase emulators:exec --project demo-three-patti --only auth,firestore,database,functions \
     --config tests/online-backend/firebase.json \
-    'python3 "$KALI_PROJECT/scripts/seed_emulator.py" && gradle -p "$KALI_PROJECT" --max-workers=2 -Dorg.gradle.jvmargs="-Xmx1024m -Dfile.encoding=UTF-8" testSandboxUnitTest -Pandroid.testInstrumentationRunnerArguments.kaliOnlineBackend=true -Pandroid.testInstrumentationRunnerArguments.timeout_msec=180000 $KALI_SHARD_ARGS connectedSandboxAndroidTest'
+    'python3 "$KALI_PROJECT/scripts/seed_emulator.py" && gradle -p "$KALI_PROJECT" --max-workers=2 -Dorg.gradle.jvmargs="-Xmx1024m -Dfile.encoding=UTF-8" testSandboxUnitTest -Pandroid.testInstrumentationRunnerArguments.kaliOnlineBackend=true -Pandroid.testInstrumentationRunnerArguments.timeout_msec=180000 $KALI_SHARD_ARGS connectedSandboxAndroidTest && eval "$KALI_ISOLATED"'

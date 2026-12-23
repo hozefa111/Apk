@@ -15,8 +15,16 @@ public class OnlineGameTest {
   assertTrue("WebView UI thread must respond",done.await(15,TimeUnit.SECONDS));if(failure.get()!=null)throw new AssertionError(failure.get());
  }
  private String js(ActivityScenario<OnlineGameActivity> s,String script)throws Exception{CountDownLatch latch=new CountDownLatch(1);AtomicReference<String> value=new AtomicReference<>();onlineUi(a->web(a.getWindow().getDecorView()).evaluateJavascript(script,v->{value.set(v);latch.countDown();}));assertTrue("Javascript result",latch.await(15,TimeUnit.SECONDS));return value.get();}
+ private static void needsWebView(){org.junit.Assume.assumeTrue("This device image has no WebView",WebView.getCurrentWebViewPackage()!=null);}
+ @Test public void missingWebViewExplainsInsteadOfClosingTheApp()throws Exception{
+  org.junit.Assume.assumeTrue("Only for device images without WebView",WebView.getCurrentWebViewPackage()==null);
+  try(ActivityScenario<OnlineGameActivity> s=ActivityScenario.launch(OnlineGameActivity.class)){
+   androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withText(org.hamcrest.CoreMatchers.containsString("Android System WebView"))).check(androidx.test.espresso.assertion.ViewAssertions.matches(androidx.test.espresso.matcher.ViewMatchers.isDisplayed()));
+   s.moveToState(androidx.lifecycle.Lifecycle.State.CREATED);s.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED);
+  }
+ }
  @Test public void existingNativeHomeContainsOnlineEntry()throws Exception{try(ActivityScenario<MainActivity> s=ActivityScenario.launch(MainActivity.class)){long until=System.currentTimeMillis()+20000;AtomicReference<View> entry=new AtomicReference<>();while(System.currentTimeMillis()<until){s.onActivity(a->entry.set(described(a.getWindow().getDecorView(),"Play Online Kali Ki Tidi")));if(entry.get()!=null)break;Thread.sleep(200);}assertNotNull(entry.get());assertTrue(entry.get().isClickable());}}
- @Test public void sharedTableLoadsInsideSamePackageWithSafeWebSettings()throws Exception{
+ @Test public void sharedTableLoadsInsideSamePackageWithSafeWebSettings()throws Exception{needsWebView();
   try(ActivityScenario<OnlineGameActivity> s=ActivityScenario.launch(OnlineGameActivity.class)){
    try{
     long until=System.currentTimeMillis()+45000;boolean loaded=false;while(System.currentTimeMillis()<until){if("true".equals(js(s,"typeof KaliRules!=='undefined' && !!document.getElementById('join')"))){loaded=true;break;}Thread.sleep(300);}
@@ -28,7 +36,7 @@ public class OnlineGameTest {
    }finally{onlineUi(android.app.Activity::finish);}
   }
  }
- @Test public void rotationKeepsTheOnlineWebViewAndJavascriptState()throws Exception{
+ @Test public void rotationKeepsTheOnlineWebViewAndJavascriptState()throws Exception{needsWebView();
   try(ActivityScenario<OnlineGameActivity> s=ActivityScenario.launch(OnlineGameActivity.class)){
    long end=System.currentTimeMillis()+45000;while(System.currentTimeMillis()<end&&!"true".equals(js(s,"typeof KaliRules!=='undefined'")))Thread.sleep(300);
    assertEquals("true",js(s,"typeof KaliRules!=='undefined'"));js(s,"window.rotationSentinel='same-table'");
@@ -109,7 +117,7 @@ public class OnlineGameTest {
    }
   }
  }
- @Test public void invitationPrefillsRoomCodeInBundledTable()throws Exception{Intent intent=new Intent(InstrumentationRegistry.getInstrumentation().getTargetContext(),OnlineGameActivity.class).putExtra("roomCode","ABCDEFGH");try(ActivityScenario<OnlineGameActivity>s=ActivityScenario.launch(intent)){try{long until=System.currentTimeMillis()+45000;boolean loaded=false;while(System.currentTimeMillis()<until){if("\"ABCDEFGH\"".equals(js(s,"(function(){var input=document.querySelector('#join input[name=code]');return input?input.value:null;})()"))){loaded=true;break;}Thread.sleep(300);}assertTrue("Invite retained",loaded);}finally{onlineUi(android.app.Activity::finish);}}}
+ @Test public void invitationPrefillsRoomCodeInBundledTable()throws Exception{needsWebView();Intent intent=new Intent(InstrumentationRegistry.getInstrumentation().getTargetContext(),OnlineGameActivity.class).putExtra("roomCode","ABCDEFGH");try(ActivityScenario<OnlineGameActivity>s=ActivityScenario.launch(intent)){try{long until=System.currentTimeMillis()+45000;boolean loaded=false;while(System.currentTimeMillis()<until){if("\"ABCDEFGH\"".equals(js(s,"(function(){var input=document.querySelector('#join input[name=code]');return input?input.value:null;})()"))){loaded=true;break;}Thread.sleep(300);}assertTrue("Invite retained",loaded);}finally{onlineUi(android.app.Activity::finish);}}}
  @Test public void nativeAndEmbeddedAuthRestoreExactlyTheSameIdentity()throws Exception{
   org.junit.Assume.assumeTrue("Full online emulator required", "true".equals(InstrumentationRegistry.getArguments().getString("kaliOnlineBackend")));
   try(ActivityScenario<OnlineGameActivity> scenario=ActivityScenario.launch(OnlineGameActivity.class)){

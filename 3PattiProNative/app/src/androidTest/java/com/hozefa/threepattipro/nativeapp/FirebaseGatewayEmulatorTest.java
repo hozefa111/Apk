@@ -453,6 +453,9 @@ public class FirebaseGatewayEmulatorTest {
     }
 
     @Test public void measuredWriteDeletePipelinePreservesExactData()throws Exception{
+        // Leaves thousands of removed records in this device's Firestore cache, which slowed and
+        // failed whichever tests ran next. The scripts run it alone, on a freshly installed app.
+        Assume.assumeTrue("Isolated write measurement","true".equals(InstrumentationRegistry.getArguments().getString("writePerformance")));
         Assume.assumeTrue("true".equals(InstrumentationRegistry.getArguments().getString("kaliOnlineBackend")));boolean baseline="true".equals(InstrumentationRegistry.getArguments().getString("writeBaseline"));
         String prefix="write-perf-"+UUID.randomUUID()+"-",id=prefix+"saved",sid=prefix+"session";FirebaseGateway.TokenLookup originalToken=gateway.tokenLookup;FirebaseGateway.AdminRoleLookup originalRole=gateway.adminRoleLookup;ExecutorService tokens=Executors.newSingleThreadExecutor();Set<okhttp3.Connection> connections=java.util.concurrent.ConcurrentHashMap.newKeySet();AtomicInteger acquired=new AtomicInteger();JSONObject originalHead;
         try{originalHead=request("GET","/trackerSync/state",null).getJSONObject("fields");}catch(Exception|AssertionError missing){originalHead=SdkDocuments.fields(FirebaseGateway.map("mode","prepare","enforced",false,"epoch",1L,"revision",0L,"eventId","seed","paths",new ArrayList<>()));}

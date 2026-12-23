@@ -29,7 +29,12 @@ public final class OnlineGameActivity extends Activity {
   back=new Button(this);back.setText("‹  3 Patti PRO");back.setOnClickListener(v->handleTableBack());layout.addView(back);
   if(android.os.Build.VERSION.SDK_INT>=33){systemBack=this::handleTableBack;getOnBackInvokedDispatcher().registerOnBackInvokedCallback(0,systemBack);}
   status=new TextView(this);status.setTextColor(Color.WHITE);status.setPadding(20,8,20,8);status.setText("Connecting securely…");layout.addView(status);
-  web=new WebView(this);layout.addView(web,new LinearLayout.LayoutParams(-1,0,1));setContentView(layout);
+  try{web=new WebView(this);}
+  catch(RuntimeException missing){
+   // Android removes WebView for a moment while it updates; without this the whole app closed.
+   web=null;setContentView(layout);status.setText("Play Online needs Android System WebView. It may be updating: wait a minute and open again, or update it from Play Store.");return;
+  }
+  layout.addView(web,new LinearLayout.LayoutParams(-1,0,1));setContentView(layout);
   FirebaseApp app;try{app=FirebaseApp.getInstance("three-patti-native");}catch(IllegalStateException absent){
    String project=BuildConfig.USE_EMULATORS?"demo-three-patti":"patti-pro-a61d8";
    app=FirebaseApp.initializeApp(this,new FirebaseOptions.Builder().setProjectId(project).setApiKey(BuildConfig.USE_EMULATORS?"demo-key":getString(com.hozefa.threepattipro.nativeapp.R.string.firebase_web_api_key)).setApplicationId("1:570573461138:web:4414d0ce87282b91b2f84b").build(),"three-patti-native");
