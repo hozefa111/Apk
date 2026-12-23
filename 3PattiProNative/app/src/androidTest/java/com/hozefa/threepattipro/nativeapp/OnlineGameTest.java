@@ -15,6 +15,8 @@ public class OnlineGameTest {
   assertTrue("WebView UI thread must respond",done.await(15,TimeUnit.SECONDS));if(failure.get()!=null)throw new AssertionError(failure.get());
  }
  private String js(ActivityScenario<OnlineGameActivity> s,String script)throws Exception{CountDownLatch latch=new CountDownLatch(1);AtomicReference<String> value=new AtomicReference<>();onlineUi(a->web(a.getWindow().getDecorView()).evaluateJavascript(script,v->{value.set(v);latch.countDown();}));assertTrue("Javascript result",latch.await(15,TimeUnit.SECONDS));return value.get();}
+ // A visible page keeps animating, so ActivityScenario would wait forever for an idle window.
+ private void quiesceAndFinish()throws Exception{onlineUi(a->{WebView page=web(a.getWindow().getDecorView());if(page!=null)page.onPause();a.finish();});}
  private static void needsWebView(){org.junit.Assume.assumeTrue("This device image has no WebView",WebView.getCurrentWebViewPackage()!=null);}
  @Test public void missingWebViewExplainsInsteadOfClosingTheApp()throws Exception{
   org.junit.Assume.assumeTrue("Only for device images without WebView",WebView.getCurrentWebViewPackage()==null);
@@ -44,7 +46,7 @@ public class OnlineGameTest {
     onlineUi(a->a.setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE));
     java.util.concurrent.atomic.AtomicBoolean landscape=new java.util.concurrent.atomic.AtomicBoolean();end=System.currentTimeMillis()+15000;
     while(System.currentTimeMillis()<end){onlineUi(a->landscape.set(a.getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE));if(landscape.get())break;Thread.sleep(100);}assertTrue("Landscape configuration",landscape.get());assertEquals("\"same-table\"",js(s,"window.rotationSentinel"));
-   }finally{onlineUi(a->a.setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT));onlineUi(android.app.Activity::finish);}
+   }finally{onlineUi(a->a.setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT));quiesceAndFinish();}
   }
  }
  @Test public void amountBasedBiddingAndMaximumStateWorkInsideTheSameApk()throws Exception{
@@ -117,7 +119,7 @@ public class OnlineGameTest {
    }
   }
  }
- @Test public void invitationPrefillsRoomCodeInBundledTable()throws Exception{needsWebView();Intent intent=new Intent(InstrumentationRegistry.getInstrumentation().getTargetContext(),OnlineGameActivity.class).putExtra("roomCode","ABCDEFGH");try(ActivityScenario<OnlineGameActivity>s=ActivityScenario.launch(intent)){try{long until=System.currentTimeMillis()+45000;boolean loaded=false;while(System.currentTimeMillis()<until){if("\"ABCDEFGH\"".equals(js(s,"(function(){var input=document.querySelector('#join input[name=code]');return input?input.value:null;})()"))){loaded=true;break;}Thread.sleep(300);}assertTrue("Invite retained",loaded);}finally{onlineUi(android.app.Activity::finish);}}}
+ @Test public void invitationPrefillsRoomCodeInBundledTable()throws Exception{needsWebView();Intent intent=new Intent(InstrumentationRegistry.getInstrumentation().getTargetContext(),OnlineGameActivity.class).putExtra("roomCode","ABCDEFGH");try(ActivityScenario<OnlineGameActivity>s=ActivityScenario.launch(intent)){try{long until=System.currentTimeMillis()+45000;boolean loaded=false;while(System.currentTimeMillis()<until){if("\"ABCDEFGH\"".equals(js(s,"(function(){var input=document.querySelector('#join input[name=code]');return input?input.value:null;})()"))){loaded=true;break;}Thread.sleep(300);}assertTrue("Invite retained",loaded);}finally{quiesceAndFinish();}}}
  @Test public void nativeAndEmbeddedAuthRestoreExactlyTheSameIdentity()throws Exception{
   org.junit.Assume.assumeTrue("Full online emulator required", "true".equals(InstrumentationRegistry.getArguments().getString("kaliOnlineBackend")));
   try(ActivityScenario<OnlineGameActivity> scenario=ActivityScenario.launch(OnlineGameActivity.class)){
