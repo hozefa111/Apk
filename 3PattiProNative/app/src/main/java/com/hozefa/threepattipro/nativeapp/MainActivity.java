@@ -273,11 +273,19 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         super.onResume();resumed=true;if(settings.getBoolean("online_sign_in_requested",false)){settings.edit().remove("online_sign_in_requested").apply();clock.post(this::loginDialog);}applyScoreboardWake();if(voiceGuide!=null)voiceGuide.resume();motion.resume();motionEvents.invalidate();if((hasData||ranksSessions)&&(tab==0||tab==3||tab==10||tab==11))render(false);if(api!=null)api.setForeground(true);
         if(tab==7&&analyticsCache!=null&&!Objects.equals(analyticsRenderedKey,analyticsCacheKey))render(false);
         if(launchReveal){launchReveal=false;motion.enter(root,0);}
+        if(!onlinePrepared){onlinePrepared=true;clock.postDelayed(this::prepareOnlineTable,2500);}
         if(deferredRoundResult!=null){Map<String,Object> result=deferredRoundResult;deferredRoundResult=null;showRoundSaved(result,false);}
         if(deferredSessionSummary!=null){Map<String,Object> result=deferredSessionSummary;deferredSessionSummary=null;showSessionSummary(result,false);}
     }
     @Override protected void onPause(){if(sessionScores!=null)sessionScores.pause();sessionScreenVisible=false;if(sessionPicker!=null)sessionPicker.dismiss();clock.removeCallbacks(clearScoreboardMoves);scoreboardMoves.clear();scoreboardLeaderChanged=false;getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);if(voiceGuide!=null)voiceGuide.pause();if(api!=null)api.setForeground(false);resumed=false;sessionStartRevealUntil=0;motionEvents.invalidate();if(motion!=null)motion.pause();persistDraft();super.onPause();}
     MotionEngine motionEngine(){return motion;}
+    private static boolean onlinePrepared;
+    /** Loads Android's WebView library off the UI thread, so the first Play Online tap does not wait for it. */
+    private void prepareOnlineTable(){
+        final android.content.Context app=getApplicationContext();
+        Thread worker=new Thread(()->{try{android.webkit.WebSettings.getDefaultUserAgent(app);}catch(Throwable unavailable){/* Play Online reports a missing WebView itself. */}},"prepare-online-table");
+        worker.setPriority(Thread.MIN_PRIORITY);worker.start();
+    }
 
     private boolean persistDraft(){
         if(settings==null)return false;

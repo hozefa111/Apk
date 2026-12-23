@@ -1,0 +1,2 @@
+HSPLcom/hozefa/threepattipro/nativeapp/**;->**(**)**
+Lcom/hozefa/threepattipro/nativeapp/**;

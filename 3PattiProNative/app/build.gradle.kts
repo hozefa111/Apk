@@ -16,8 +16,8 @@ android {
         buildConfigField("int", "FIRESTORE_PAGE_SIZE", (providers.gradleProperty("firebasePageSize").orNull ?: "150").also {
             require(it.toInt() in 2..500) { "firebasePageSize must be 2–500" }
         })
-        versionCode = 54
-        versionName = "2.7.33"
+        versionCode = 55
+        versionName = "2.7.34"
     }
     testBuildType = "sandbox"
     buildFeatures { buildConfig = true }
@@ -42,7 +42,16 @@ android {
         release {
             signingConfig = signingConfigs.findByName("stableRelease")
             buildConfigField("boolean", "USE_EMULATORS", "false")
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
+        // The release code path, shrunk identically, but only able to reach local test emulators.
+        create("optimized") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".sandbox"
+            matchingFallbacks += listOf("release")
+            signingConfig = signingConfigs.getByName("debug")
+            buildConfigField("boolean", "USE_EMULATORS", "true")
         }
     }
     compileOptions {
@@ -57,6 +66,8 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("androidx.core:core:1.15.0")
     implementation("androidx.webkit:webkit:1.12.1")
+    // Applies baseline-prof.txt for APKs installed outside Play Store.
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
     androidTestImplementation("androidx.test:runner:1.6.2")
