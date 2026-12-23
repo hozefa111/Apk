@@ -9,7 +9,8 @@ import java.util.function.BooleanSupplier;
 /** Pulls a complete public ledger or missing invalidations; never publishes partial totals. */
 final class TrackerJournalSync {
  static final List<String> COLLECTIONS=Arrays.asList("players","rounds","sessions");
- static boolean path(String p){return p.matches("^(players|rounds|sessions)/[a-zA-Z0-9_-]{1,240}$");}
+ private static final java.util.regex.Pattern PATH=java.util.regex.Pattern.compile("^(players|rounds|sessions)/[a-zA-Z0-9_-]{1,240}$");
+ static boolean path(String p){return PATH.matcher(p).matches();}
  static long number(Map<String,Object> h,String key){Object n=h.get(key);if(!(n instanceof Number))throw new IllegalStateException("Invalid tracker "+key);return ((Number)n).longValue();}
  static Map<String,Object> values(Object... pairs){Map<String,Object> out=new LinkedHashMap<>();for(int i=0;i<pairs.length;i+=2)out.put((String)pairs[i],pairs[i+1]);return out;}
  static Map<String,Object> head(DocumentSnapshot d){return d.exists()?d.getData():values("epoch",1L,"revision",0L,"mode","prepare","enforced",false);}

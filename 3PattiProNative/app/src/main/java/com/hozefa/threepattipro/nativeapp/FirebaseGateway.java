@@ -595,17 +595,30 @@ public final class FirebaseGateway {
             if(cached!=null){
                 final long cachedAt=trackerCache.lastSyncedAt();ui.post(()->listener.syncTimestamp(cachedAt));
                 journalEpoch=trackerCache.journalEpoch();journalRevision=trackerCache.journalRevision();journalDocuments.clear();
-                for(Map.Entry<String,String> entry:cached.entrySet()){JSONObject value=new JSONObject(entry.getValue());if(value.has("_journalFields"))journalDocuments.put(entry.getKey(),SdkDocuments.decode(new JSONObject(value.getString("_journalFields")),firestore));else{journalEpoch=-1;journalRevision=-1;}}
+                Map<String,JSONObject> journalFields=new LinkedHashMap<>();
                 Map<String,List<Map<String,Object>>> rows=new HashMap<>();
                 for(String name:Arrays.asList("players","rounds","sessions"))rows.put(name,new ArrayList<>());
                 for(Map.Entry<String,String> item:cached.entrySet()){
                     String name=item.getKey().substring(0,item.getKey().indexOf('/'));
                     if(!rows.containsKey(name))throw new IOException("Invalid local cache collection");
-                    Object value=unwrapCached(new JSONObject(item.getValue()));
+                    JSONObject saved=new JSONObject(item.getValue());
+                    if(saved.has("_journalFields")){
+                        // Decode exactly like the live path, so an unchanged table is recognised
+                        // after sync and the first screen is not rebuilt a second time.
+                        JSONObject fields=new JSONObject(saved.getString("_journalFields"));journalFields.put(item.getKey(),fields);
+                        Map<String,Object> row=decodeFields(fields);row.put("id",item.getKey().substring(name.length()+1));row.put("_updateTime",saved.getString("_updateTime"));rows.get(name).add(row);
+                        continue;
+                    }
+                    journalEpoch=-1;journalRevision=-1;
+                    Object value=unwrapCached(saved);
                     if(!(value instanceof Map))throw new IOException("Invalid local cache row");
                     @SuppressWarnings("unchecked") Map<String,Object> row=(Map<String,Object>)value;rows.get(name).add(row);
                 }
                 ui.post(()->{if(running){listener.syncState(false);listener.dataUpdated(rows.get("players"),rows.get("rounds"),rows.get("sessions"));}});
+                // Saved scores are already on screen; now prepare the sync checkpoint. If it cannot
+                // be decoded, keep showing the verified rows and download a complete ledger.
+                try{for(Map.Entry<String,JSONObject> entry:journalFields.entrySet())journalDocuments.put(entry.getKey(),SdkDocuments.decode(entry.getValue(),firestore));}
+                catch(Exception invalid){journalDocuments.clear();journalEpoch=-1;journalRevision=-1;}
                 return;
             }
         }catch(Exception ignored){journalDocuments.clear();journalEpoch=-1;journalRevision=-1;/* Never reuse a partially decoded cache checkpoint. */}

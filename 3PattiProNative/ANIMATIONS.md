@@ -18,7 +18,8 @@ bounded to 64 simultaneous animators; scrolling never replays card-entry effects
 
 ## Existing screens
 
-- Launch/header reveal and directional tab/page entry; native button/chip feedback.
+- Launch/header reveal and one short (150 ms) directional tab/page entry; native button/chip
+  feedback. Cards no longer fade one by one on page entry, which kept new screens busy.
 - Dialog enter/exit transitions preserve existing onShow/onDismiss validation and
   authentication callbacks. Date pickers follow the same motion policy.
 - Loading placeholders, refresh rotation, busy progress and validation feedback.

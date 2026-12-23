@@ -227,7 +227,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         if(toolbarSyncTimestamp!=null){toolbarSyncTimestamp.setText(lastSyncLabel());toolbarSyncTimestamp.setVisibility(timestamp>0?View.VISIBLE:View.GONE);}
         updateSyncBanner();
     }
-    @Override public void historyDeferred(boolean deferred){if(historyDeferred!=deferred){historyDeferred=deferred;render(false);}}
+    @Override public void historyDeferred(boolean deferred){if(historyDeferred!=deferred){historyDeferred=deferred;/* Only the History session list depends on this. */if(tab==4&&historyTab==1)render(false);}}
     @Override public void snapshotContinuity(boolean continuous){if(!continuous)motionEvents.invalidate();}
     @Override public void dataLoading(String collection,int loaded){
         syncProgress="Loading "+collection+" · "+loaded+" records received";
@@ -321,9 +321,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         try{return Double.parseDouble(String.valueOf(v));}catch(Exception e){return 0;}
     }
     private long time(Object v) {
-        if(v==null)return 0;
-        try{return Instant.parse(String.valueOf(v)).toEpochMilli();}
-        catch(Exception e){return 0;}
+        return v==null?0:Timestamps.millis(v,0);
     }
     private String when(Object v) {long t=time(v);return t==0?"—":dateFormat.format(Instant.ofEpochMilli(t));}
     @SuppressWarnings("unchecked") private Map<String,Object> map(Object data) {
@@ -541,7 +539,6 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         toolbar.setVisibility(tab==10||tab==11?View.GONE:View.VISIBLE);navigation.setVisibility(tab==10||tab==11?View.GONE:View.VISIBLE);
         int prev=reset?0:scroll.getScrollY();
         content.removeAllViews();
-        navigation.removeAllViews();
         syncBannerSlot=column();syncBannerSlot.setTag("sync-status-banner");
         syncBannerSignature=null;content.addView(syncBannerSlot);updateSyncBanner();
         if(!hasData && tab==0){
@@ -573,6 +570,19 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
                 default:home();
             }
         }
+        renderNavigation();
+        scroll.post(()->scroll.scrollTo(0,prev));
+        // One short page animation: animating every card as well kept a new screen busy for ~450 ms.
+        if(screenEntry)motion.enter(content,Integer.compare(tab,oldTab));
+        else if(scoreMotion!=null)motion.reconcile(content,scoreMotion);
+        refreshSessionPicker();
+    }
+    private String navigationSignature;private LinearLayout navigationOwner;
+    /** The five tabs change only with the selected tab, theme or layout, not with every score update. */
+    private void renderNavigation(){
+        String signature=tab+"|"+compactShell()+"|"+GOLD+"|"+PANEL2;
+        if(navigationOwner==navigation&&signature.equals(navigationSignature))return;
+        navigationOwner=navigation;navigationSignature=signature;navigation.removeAllViews();
         String[] navNames={"Home","Players","Round","Ranks","History"};
         String[] symbols={"⌂","♣","＋","★","◷"};
         for(int i=0;i<navNames.length;i++){
@@ -591,10 +601,6 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
                 tab=destination;render(true);
             });
         }
-        scroll.post(()->scroll.scrollTo(0,prev));
-        if(screenEntry){motion.enter(content,Integer.compare(tab,oldTab));motion.staged(content);}
-        else if(scoreMotion!=null)motion.reconcile(content,scoreMotion);
-        refreshSessionPicker();
     }
     private void home() {
         title(content,"Table Status","3 Patti PRO · Live Game Dashboard");
@@ -1900,6 +1906,19 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         else new MotionDialogBuilder(this,motion).setTitle("Exit 3 Patti PRO?")
                 .setNegativeButton("Stay",null).setPositiveButton("Exit",(d,w)->finish()).show();
     }
+    private static final int SEARCH_PAGE=30;
+    private int searchVisible=SEARCH_PAGE;
+    private List<String> searchIndex;private List<Map<String,Object>> searchIndexed;
+    /** Searchable text per round, rebuilt only when the saved rounds change (not on every key press). */
+    private List<String> searchIndex(){
+        List<Map<String,Object>> games=gameRounds();
+        if(searchIndex==null||searchIndexed!=games){
+            List<String> built=new ArrayList<>(games.size());
+            for(Map<String,Object> round:games)built.add((str(round,"hukumName")+" "+strings(round.get("partnerNames"))+" "+strings(round.get("nonPartnerNames"))+" "+str(round,"bid")+" "+str(round,"result")+" "+when(round.get("timestamp"))).toLowerCase(Locale.ROOT));
+            searchIndex=built;searchIndexed=games;
+        }
+        return searchIndex;
+    }
     private void searchPage(){
         title(content,"Search","Players, rounds and sessions across your saved table");
         EditText input=new EditText(this);input.setSingleLine(true);input.setHint("Name, bid, result or session");
@@ -1909,22 +1928,26 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         Runnable find=()->{
             results.animate().cancel();results.setAlpha(1);results.removeAllViews();String query=input.getText().toString().trim().toLowerCase(Locale.ROOT);
             if(query.isEmpty()){results.addView(text("Type to search your table",14,MUTED,false));return;}
-            int count=0;
+            int count=0,shown=0,matches=0;
             for(Map<String,Object> player:players)if(str(player,"name").toLowerCase(Locale.ROOT).contains(query)){
                 String pid=id(player);results.addView(button("♣  "+str(player,"name"),false,()->{profileId=pid;tab=5;render(true);}));gap(results,8);count++;
             }
-            for(Map<String,Object> round:gameRounds()){
-                String haystack=(str(round,"hukumName")+" "+strings(round.get("partnerNames"))+" "+strings(round.get("nonPartnerNames"))+" "+str(round,"bid")+" "+str(round,"result")+" "+when(round.get("timestamp"))).toLowerCase(Locale.ROOT);
-                if(haystack.contains(query)){results.addView(button("♛  "+str(round,"hukumName")+" · "+str(round,"bid")+" · "+when(round.get("timestamp")),false,()->roundActions(round)));gap(results,8);count++;}
+            List<Map<String,Object>> games=gameRounds();List<String> index=searchIndex();
+            for(int i=0;i<games.size();i++)if(index.get(i).contains(query)){
+                Map<String,Object> round=games.get(i);
+                if(shown<searchVisible){shown++;results.addView(button("♛  "+str(round,"hukumName")+" · "+str(round,"bid")+" · "+when(round.get("timestamp")),false,()->roundActions(round)));gap(results,8);}
+                matches++;count++;
             }
             for(Map<String,Object> session:sessions)if(str(session,"sessionName").toLowerCase(Locale.ROOT).contains(query)){
                 results.addView(button("◷  "+str(session,"sessionName"),false,()->showSessionSummary(session)));gap(results,8);count++;
             }
+            final int hidden=matches-shown;
+            if(hidden>0){results.addView(button("Show "+Math.min(SEARCH_PAGE,hidden)+" more rounds",false,()->{searchVisible+=SEARCH_PAGE;if(refreshSearch!=null)refreshSearch.run();}));gap(results,8);}
             results.addView(text(count+" results",12,MUTED,false));motion.enter(results,0);
         };
         refreshSearch=find;
         input.setText(searchQuery);input.setSelection(input.length());
-        input.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){} public void onTextChanged(CharSequence s,int a,int b,int c){searchQuery=s.toString();find.run();}public void afterTextChanged(android.text.Editable e){}});
+        input.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){} public void onTextChanged(CharSequence s,int a,int b,int c){searchQuery=s.toString();searchVisible=SEARCH_PAGE;find.run();}public void afterTextChanged(android.text.Editable e){}});
         find.run();
     }
     private void analyticsPage(){

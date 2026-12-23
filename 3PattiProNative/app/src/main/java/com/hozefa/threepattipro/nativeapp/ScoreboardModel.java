@@ -28,13 +28,12 @@ final class ScoreboardModel {
     }
     private void accumulate(List<Map<String,Object>> source,boolean session){
         for(Map<String,Object> round:AdvancedAnalytics.games(source)){
-            Set<String> participants=new LinkedHashSet<>(AdvancedAnalytics.ids(round.get("playerIds")));
             Map<?,?> scores=round.get("scoreChanges") instanceof Map?(Map<?,?>)round.get("scoreChanges"):Collections.emptyMap();
             for(Row row:byId.values()){
                 Object delta=scores.get(row.id);long value=delta instanceof Number?((Number)delta).longValue():0;
                 if(session){row.sessionPoints+=value;continue;}
                 row.points+=value;
-                if(participants.contains(row.id)){row.played++;row.hasLast=true;row.last=value;int result=AdvancedAnalytics.result(round,row.id);if(result>0)row.wins++;if(result<0)row.losses++;if(row.id.equals(round.get("hukumId")))row.asHukum++;if(AdvancedAnalytics.ids(round.get("partnerIds")).contains(row.id))row.asPartner++;}
+                if(AdvancedAnalytics.has(round.get("playerIds"),row.id)){row.played++;row.hasLast=true;row.last=value;int result=AdvancedAnalytics.result(round,row.id);if(result>0)row.wins++;if(result<0)row.losses++;if(row.id.equals(round.get("hukumId")))row.asHukum++;if(AdvancedAnalytics.has(round.get("partnerIds"),row.id))row.asPartner++;}
             }
         }
     }

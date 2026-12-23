@@ -46,7 +46,7 @@ final class ScoreTrendChart extends View {
         paint.setColor(0xFFBFC2CB);paint.setStrokeWidth(dp(1));float cx=x(model.frames.get(cursor).round);canvas.drawLine(cx,dp(20),cx,dp(20)+height(),paint);canvas.restore();
     }
     private String axis(long n){double abs=Math.abs((double)n);if(abs>=1e9)return String.format(Locale.ROOT,"%.1fB",n/1e9);if(abs>=1e6)return String.format(Locale.ROOT,"%.1fM",n/1e6);if(abs>=1e3)return String.format(Locale.ROOT,"%.1fK",n/1e3);return String.valueOf(n);}
-    private void inspect(float px){int round=Math.round((px-left())/width()*Math.max(1,model.totalRounds)),best=0;long distance=Long.MAX_VALUE;for(int i=0;i<model.frames.size();i++){long d=Math.abs((long)model.frames.get(i).round-round);if(d<distance){distance=d;best=i;}}select(best);}
+    private void inspect(float px){int round=Math.round((px-left())/width()*Math.max(1,model.totalRounds)),best=0;long distance=Long.MAX_VALUE;for(int i=0;i<model.frames.size();i++){long d=Math.abs((long)model.frames.get(i).round-round);if(d<distance){distance=d;best=i;}}if(best!=cursor)select(best);}
     @Override public boolean onTouchEvent(MotionEvent e){switch(e.getActionMasked()){
         case MotionEvent.ACTION_DOWN:downX=e.getX();downY=e.getY();dragging=false;return true;
         case MotionEvent.ACTION_MOVE:if(!dragging&&Math.abs(e.getX()-downX)>dp(8)&&Math.abs(e.getX()-downX)>Math.abs(e.getY()-downY)){dragging=true;getParent().requestDisallowInterceptTouchEvent(true);}if(dragging)inspect(e.getX());return true;

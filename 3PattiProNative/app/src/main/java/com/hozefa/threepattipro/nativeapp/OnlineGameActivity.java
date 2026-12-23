@@ -22,6 +22,8 @@ public final class OnlineGameActivity extends Activity {
  private static final String ORIGIN="https://appassets.androidplatform.net";
  private static final String PAGE=ORIGIN+"/assets/kali/index.html";
  private final OkHttpClient http=new OkHttpClient.Builder().callTimeout(25,TimeUnit.SECONDS).build();
+ // The sign-in code is requested while the page is still loading, instead of after it.
+ private boolean pageReady,exchanging;private String pendingExchange;private long exchangeAt;
  @Override public void onCreate(Bundle saved){super.onCreate(saved);
   LinearLayout layout=new LinearLayout(this);layout.setOrientation(LinearLayout.VERTICAL);layout.setBackgroundColor(Color.rgb(8,20,15));
   back=new Button(this);back.setText("‹  3 Patti PRO");back.setOnClickListener(v->handleTableBack());layout.addView(back);
@@ -45,17 +47,26 @@ public final class OnlineGameActivity extends Activity {
       try{startActivity(android.content.Intent.createChooser(invite,"Invite to your table"));}catch(android.content.ActivityNotFoundException unavailable){new android.app.AlertDialog.Builder(OnlineGameActivity.this).setTitle("Room invitation").setMessage("Share room code: "+code).setPositiveButton("Close",null).show();}
      }return true;}
 if(u.getPath()==null||!u.getPath().startsWith("/assets/kali/")){if("1".equals(u.getQueryParameter("nativeLogin")))getSharedPreferences("preferences",MODE_PRIVATE).edit().putBoolean("online_sign_in_requested",true).apply();finish();return true;}return false;}
+   @Override public void onPageStarted(WebView view,String url,android.graphics.Bitmap icon){if(url.startsWith(PAGE))pageReady=false;}
    @Override public void onPageFinished(WebView view,String url){if(!url.startsWith(PAGE))return;
     if(BuildConfig.USE_EMULATORS)web.evaluateJavascript("window.KALI_HOST='10.0.2.2';",null);
-    exchange();
+    pageReady=true;
+    // The server accepts a code for 30 seconds; a slow page load asks for a fresh one.
+    if(pendingExchange!=null&&android.os.SystemClock.elapsedRealtime()-exchangeAt<20000)deliverExchange();
+    else{pendingExchange=null;exchange();}
    }
    @Override public void onReceivedError(WebView view,WebResourceRequest request,WebResourceError error){if(request.isForMainFrame())status.setText("Unable to load online table. Go back and retry.");}
   });
   // Emulator host is injected before client.js through a sandbox-only asset override.
   String code=getIntent().getStringExtra("roomCode");
   web.loadUrl(PAGE+(BuildConfig.USE_EMULATORS?"?emulator=1":"")+(code!=null&&code.matches("[A-Z2-9]{8}")?"#join="+code:""));
+  exchange();
  }
- private void exchange(){worker.execute(()->{try{
+ private void deliverExchange(){
+  String exchange=pendingExchange;pendingExchange=null;
+  web.evaluateJavascript("window.kaliAcceptExchange("+JSONObject.quote(exchange)+").then(function(){document.documentElement.dataset.nativeIdentity='ready';}).catch(function(){document.documentElement.dataset.nativeIdentity='failed';})",null);status.setText("Signing in securely…");checkIdentity(0);
+ }
+ private void exchange(){if(exchanging)return;exchanging=true;final long requested=android.os.SystemClock.elapsedRealtime();worker.execute(()->{try{
   if(auth.getCurrentUser()==null)Tasks.await(auth.signInAnonymously(),25,TimeUnit.SECONDS);
   String token=Tasks.await(auth.getCurrentUser().getIdToken(false),25,TimeUnit.SECONDS).getToken();
   String endpoint;
@@ -66,15 +77,15 @@ if(u.getPath()==null||!u.getPath().startsWith("/assets/kali/")){if("1".equals(u.
   Request request=new Request.Builder().url(endpoint).header("Authorization","Bearer "+token).post(RequestBody.create("{\"operation\":\"exchange\"}",MediaType.get("application/json"))).build();
   try(Response response=http.newCall(request).execute()){
    JSONObject data=new JSONObject(response.body().string());if(!response.isSuccessful())throw new Exception(data.optString("error","Server unavailable"));
-   String exchange=data.getString("exchange");runOnUiThread(()->{if(!isFinishing()){web.evaluateJavascript("window.kaliAcceptExchange("+JSONObject.quote(exchange)+").then(function(){document.documentElement.dataset.nativeIdentity='ready';}).catch(function(){document.documentElement.dataset.nativeIdentity='failed';})",null);status.setText("Signing in securely…");checkIdentity(0);}});
+   String exchange=data.getString("exchange");runOnUiThread(()->{exchanging=false;if(isFinishing()||isDestroyed())return;pendingExchange=exchange;exchangeAt=requested;if(pageReady)deliverExchange();});
   }
- }catch(Exception failure){runOnUiThread(()->{if(!isFinishing())status.setText("Online connection unavailable. Check game-server deployment and retry.");});}});}
+ }catch(Exception failure){runOnUiThread(()->{exchanging=false;if(!isFinishing())status.setText("Online connection unavailable. Check game-server deployment and retry.");});}});}
  private void checkIdentity(int attempt){
   if(isFinishing()||isDestroyed())return;
   web.evaluateJavascript("document.documentElement.dataset.nativeIdentity||''",value->{
    if("\"ready\"".equals(value)){status.setVisibility(android.view.View.GONE);back.setVisibility(android.view.View.GONE);}
-   else if("\"failed\"".equals(value)||attempt>=80)status.setText("Secure sign-in failed. Return to Home and retry.");
-   else ui.postDelayed(()->checkIdentity(attempt+1),500);
+   else if("\"failed\"".equals(value)||attempt>=400)status.setText("Secure sign-in failed. Return to Home and retry.");
+   else ui.postDelayed(()->checkIdentity(attempt+1),100);
   });
  }
  @Override protected void onPause(){super.onPause();if(web!=null)web.onPause();}

@@ -132,7 +132,7 @@ final class MotionEngine {
             view.setAlpha(0.1f);view.setTranslationY(moving?dp(10):0);view.setTranslationX(moving?dp(direction*9):0);
             AnimatorSet set=new AnimatorSet();
             set.playTogether(ObjectAnimator.ofFloat(view,View.ALPHA,1f),ObjectAnimator.ofFloat(view,View.TRANSLATION_Y,0),ObjectAnimator.ofFloat(view,View.TRANSLATION_X,0));
-            set.setDuration(MotionPolicy.duration(mode(),220));
+            set.setDuration(MotionPolicy.duration(mode(),150));
             start(view,set,()->{view.setAlpha(1);view.setTranslationX(0);view.setTranslationY(0);});
         });
     }

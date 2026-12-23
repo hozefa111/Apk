@@ -4,7 +4,7 @@ import java.util.*;
 /** Firestore query ordering, preserving sub-millisecond timestamps and document-ID ties. */
 public final class GameOrder {
     private GameOrder(){}
-    private static Instant instant(Object value){try{return Instant.parse(String.valueOf(value));}catch(Exception invalid){return Instant.EPOCH;}}
+    private static Instant instant(Object value){Instant parsed=Timestamps.instant(value);return parsed==null?Instant.EPOCH:parsed;}
     private static String id(Map<String,Object> row){return String.valueOf(row.get("id"));}
     public static final Comparator<Map<String,Object>> PLAYERS=(a,b)->{
         int time=instant(a.get("createdAt")).compareTo(instant(b.get("createdAt")));return time!=0?time:id(a).compareTo(id(b));

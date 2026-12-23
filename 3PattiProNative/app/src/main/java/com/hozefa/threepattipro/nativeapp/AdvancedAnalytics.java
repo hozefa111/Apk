@@ -8,17 +8,19 @@ public final class AdvancedAnalytics {
     private AdvancedAnalytics(){}
     public static String text(Map<String,Object> row,String key){Object v=row.get(key);return v==null?"":String.valueOf(v);}
     public static long number(Object v){try{if(v instanceof Number){double d=((Number)v).doubleValue();return Double.isFinite(d)?((Number)v).longValue():0;}return Long.parseLong(String.valueOf(v));}catch(Exception e){return 0;}}
-    public static long time(Object value){try{return Instant.parse(String.valueOf(value)).toEpochMilli();}catch(Exception e){return Long.MIN_VALUE;}}
+    public static long time(Object value){return Timestamps.millis(value,Long.MIN_VALUE);}
     public static Set<String> ids(Object value){Set<String> out=new LinkedHashSet<>();if(value instanceof List)for(Object v:(List<?>)value)if(v!=null&&!String.valueOf(v).isEmpty())out.add(String.valueOf(v));return out;}
+    /** Same answer as ids(value).contains(id), without building a set for every check. */
+    static boolean has(Object value,String id){if(id==null||id.isEmpty()||!(value instanceof List))return false;for(Object v:(List<?>)value)if(v!=null&&id.equals(String.valueOf(v)))return true;return false;}
     public static boolean eligible(Map<String,Object> r){String type=text(r,"type"),mode=text(r,"mode");return !"settlement".equals(type)&&!"practice".equals(type)&&!"practice".equals(mode)&&!"practice".equals(text(r,"source"))&&!Boolean.TRUE.equals(r.get("isPractice"))&&!Boolean.TRUE.equals(r.get("practice"));}
     public static long delta(Map<String,Object> r,String pid){Object scores=r.get("scoreChanges");return scores instanceof Map?number(((Map<?,?>)scores).get(pid)):0;}
-    public static String role(Map<String,Object> r,String pid){if(!ids(r.get("playerIds")).contains(pid))return "";if(pid.equals(text(r,"hukumId")))return "Hukum";return ids(r.get("partnerIds")).contains(pid)?"Partner":"Opponent";}
+    public static String role(Map<String,Object> r,String pid){if(!has(r.get("playerIds"),pid))return "";if(pid.equals(text(r,"hukumId")))return "Hukum";return has(r.get("partnerIds"),pid)?"Partner":"Opponent";}
     /** 1 win, -1 loss, 0 unknown result. Points alone never identify a win. */
     private static boolean onlineBotBidder(Map<String,Object> r){
         if(!"online".equals(r.get("source"))||!(r.get("participants") instanceof List))return false;
         for(Object p:(List<?>)r.get("participants"))if(p instanceof Map){Map<?,?> m=(Map<?,?>)p;if("bot".equals(m.get("kind"))&&text(r,"hukumId").equals(String.valueOf(m.get("playerId"))))return true;}return false;
     }
-    public static int result(Map<String,Object> r,String pid){if(role(r,pid).isEmpty()||!ids(r.get("playerIds")).contains(text(r,"hukumId"))&&!onlineBotBidder(r))return 0;String result=text(r,"result");if(!"win".equals(result)&&!"loss".equals(result))return 0;boolean team=!"Opponent".equals(role(r,pid));return ("win".equals(result)==team)?1:-1;}
+    public static int result(Map<String,Object> r,String pid){String role=role(r,pid);if(role.isEmpty()||!has(r.get("playerIds"),text(r,"hukumId"))&&!onlineBotBidder(r))return 0;String result=text(r,"result");if(!"win".equals(result)&&!"loss".equals(result))return 0;boolean team=!"Opponent".equals(role);return ("win".equals(result)==team)?1:-1;}
     public static List<Map<String,Object>> games(List<Map<String,Object>> source){List<Map<String,Object>> out=new ArrayList<>();for(Map<String,Object> r:source)if(eligible(r))out.add(r);out.sort(GameOrder.ROUNDS.reversed());return out;}
     public static List<Map<String,Object>> dates(List<Map<String,Object>> source,String filter,Instant now,ZoneId zone,long customStart,long customEnd){
         LocalDate today=now.atZone(zone).toLocalDate(),start=null,end=null;
