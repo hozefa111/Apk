@@ -34,15 +34,15 @@ public class NativeNavigationTest {
         Assume.assumeTrue(BuildConfig.USE_EMULATORS);
         try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
             waitFor("Table Status");capture("01-home");
-            for(String screen:new String[]{"Players","Ranks","History","Home"}){onView(withText(screen)).perform(click());capture("02-"+screen.toLowerCase(java.util.Locale.ROOT));}
+            for(String screen:new String[]{"Players","Ranks","History","Home"}){onView(withContentDescription(screen)).perform(click());capture("02-"+screen.toLowerCase(java.util.Locale.ROOT));}
             onView(withContentDescription("More options")).perform(click());onView(withText("Search")).perform(click());
             onView(withHint("Name, bid, result or session")).perform(typeText("Player"),androidx.test.espresso.action.ViewActions.closeSoftKeyboard());
-            onView(withText("♣  Player a")).check(matches(isDisplayed()));capture("03-search");
+            onView(withText("Player a")).check(matches(isDisplayed()));capture("03-search");
             // Simulate a second client's realtime edit while the user is typing.
             org.junit.Assert.assertTrue(BuildConfig.USE_EMULATORS);
             com.google.firebase.firestore.FirebaseFirestore store=com.google.firebase.firestore.FirebaseFirestore.getInstance(com.google.firebase.FirebaseApp.getInstance("three-patti-native"));
             com.google.android.gms.tasks.Tasks.await(store.collection("players").document("a").update("name","Player a updated"),15,java.util.concurrent.TimeUnit.SECONDS);
-            waitFor("♣  Player a updated");onView(withHint("Name, bid, result or session")).check(matches(hasFocus())).check(matches(withText("Player")));
+            waitFor("Player a updated");onView(withHint("Name, bid, result or session")).check(matches(hasFocus())).check(matches(withText("Player")));
             com.google.android.gms.tasks.Tasks.await(store.collection("players").document("a").update("name","Player a"),15,java.util.concurrent.TimeUnit.SECONDS);
             onView(withContentDescription("More options")).perform(click());onView(withText("Analytics")).perform(click());onView(withText("Table Analytics")).check(matches(isDisplayed()));capture("04-analytics");
             onView(withContentDescription("More options")).perform(click());onView(withText("Share Studio")).perform(click());onView(withText("CARD STYLE")).check(matches(isDisplayed()));capture("05-share-studio");
@@ -59,7 +59,7 @@ public class NativeNavigationTest {
             waitFor("Table Status");
             try{onView(withText("LOGIN")).perform(click());onView(withHint("Admin email")).perform(typeText("tester@example.test"));onView(withHint("Password")).perform(typeText("test-password-123"),androidx.test.espresso.action.ViewActions.closeSoftKeyboard());onView(withText("Login")).perform(click());waitFor("ADMIN");}catch(androidx.test.espresso.NoMatchingViewException signedIn){}
             waitFor("ADMIN");NativeTestUi.awaitMotionIdle(scenario);
-            onView(withContentDescription("Round")).perform(click());waitFor("New Hukum Round");NativeTestUi.awaitStableLayout(scenario);capture("07-round-form");
+            onView(withContentDescription("Round")).perform(click());waitFor("New Round");NativeTestUi.awaitStableLayout(scenario);capture("07-round-form");
             onView(withContentDescription("Hukum Player a")).perform(scrollTo(),click());
             onView(withContentDescription("Partner Player b")).perform(scrollTo(),click());
             onView(withText("✕   Hukum Lose")).perform(scrollTo(),click()).check((view,error)->{if(error!=null)throw error;org.junit.Assert.assertEquals("Loss selection must retain its red result feedback",0xFFE74C3C,((android.widget.TextView)view).getCurrentTextColor());});
@@ -68,8 +68,8 @@ public class NativeNavigationTest {
             onView(withText("✓   Hukum Win")).perform(scrollTo(),click());
             onView(withText("+310")).perform(scrollTo()).check(matches(isDisplayed()));
             onView(withText("0")).perform(scrollTo()).check(matches(isDisplayed()));
-            onView(withText("✓  Save Round to Firebase")).perform(scrollTo());capture("08-score-preview");
-            onView(withText("✓  Save Round to Firebase")).perform(click());onView(withText("Save Round")).perform(click());
+            onView(withText("✓  Save this round")).perform(scrollTo());capture("08-score-preview");
+            onView(withText("✓  Save this round")).perform(click());onView(withText("Save Round")).perform(click());
             waitForDialog("Round saved successfully");onView(withText("Share Result")).perform(click());waitForDialog("3 Patti PRO - Round Result");capture("09-share-round");onView(withText("Close")).perform(click());
             scenario.onActivity(activity->{java.util.List<NativeImageShare.RankRow> rows=new java.util.ArrayList<>();for(int i=0;i<75;i++)rows.add(new NativeImageShare.RankRow(i%3==0?"Synthetic player with a forty-letter name "+i:"Synthetic Player "+i,100-i,10,5,5,3,4));NativeImageShare.leaderboard(activity,"Synthetic pagination test",rows);});
             waitForDialog("3 Patti PRO - Rankings");onView(withText("1 / 3")).check(matches(isDisplayed()));onView(withText("Next")).perform(click());onView(withText("2 / 3")).check(matches(isDisplayed()));
@@ -154,7 +154,7 @@ public class NativeNavigationTest {
                 NativeTestUi.awaitMotionIdle(scenario);onView(withContentDescription("More options")).perform(click());onView(withText("Settings")).inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog()).perform(click());
                 onView(withText("Compact round history")).perform(scrollTo()).check(matches(isDisplayed()));capture("11-settings-large-text");
                 scenario.recreate();NativeTestUi.awaitStableLayout(scenario);onView(withContentDescription("More options")).check(matches(isDisplayed()));
-                onView(withText("Export JSON backup")).perform(scrollTo()).check(matches(isDisplayed()));
+                onView(withText("Save a backup")).perform(scrollTo()).check(matches(isDisplayed()));
             }
         }finally{shell("null".equals(original)?"settings delete system font_scale":"settings put system font_scale "+original);}
     }

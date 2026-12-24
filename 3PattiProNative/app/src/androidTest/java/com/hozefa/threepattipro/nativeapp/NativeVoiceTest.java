@@ -34,7 +34,7 @@ public class NativeVoiceTest {
         long end=System.currentTimeMillis()+30000;java.util.concurrent.atomic.AtomicBoolean ready=new java.util.concurrent.atomic.AtomicBoolean();
         while(System.currentTimeMillis()<end){scenario.onActivity(a->ready.set((Boolean)field(a,"liveConnected")&&!(Boolean)field(a,"busy")&&((List<?>)field(a,"players")).size()==3));if(ready.get())break;Thread.sleep(100);}assertTrue("Verified three-player voice fixture",ready.get());
         idle(scenario);onView(withContentDescription("Round")).perform(click());idle(scenario);
-        onView(withText("🎙  Voice se round add karo")).perform(scrollTo(),click());await("Voice Round · PLAYERS");
+        onView(withText("Add round by voice")).perform(scrollTo(),click());await("Voice Round · PLAYERS");
     }
     private void input(String value,String next)throws Exception{
         onView(withContentDescription("Voice answer fallback")).inRoot(isDialog()).perform(scrollTo(),replaceText(value),androidx.test.espresso.action.ViewActions.closeSoftKeyboard());
@@ -100,7 +100,7 @@ public class NativeVoiceTest {
             assertEquals(after.size(),Tasks.await(store.collection("rounds").get(Source.SERVER),20,TimeUnit.SECONDS).size());
             onView(withText("Not Now")).perform(click());
             s.onActivity(a->{assertEquals(2,field(a,"tab"));assertEquals(new LinkedHashSet<>(Arrays.asList("a","b","c")),field(a,"playing"));assertEquals(155,field(a,"bid"));assertNull(field(a,"hukum"));assertNull(field(a,"outcome"));assertTrue(((Set<?>)field(a,"partners")).isEmpty());assertNull(field(a,"pendingRoundId"));});
-            onView(withText("New Hukum Round")).check(matches(isDisplayed()));Tasks.await(d.getReference().delete(),20,TimeUnit.SECONDS);
+            onView(withText("New Round")).check(matches(isDisplayed()));Tasks.await(d.getReference().delete(),20,TimeUnit.SECONDS);
         }
     }
 }

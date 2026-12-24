@@ -37,7 +37,7 @@ public class NativeScoreboardTest {
         }
     }
     @Test public void sessionSelectionWithoutSessionsShowsNoInventedScores()throws Exception{
-        try(ActivityScenario<MainActivity> s=ActivityScenario.launch(MainActivity.class)){await("Table Status");s.onActivity(a->seed(a,false,false));see("Sessions");onView(withText("Sessions")).perform(click());see("Select a session to see its leaderboard.");see("No players with rounds in this scope.");capture("46-scoreboard-empty-session");}
+        try(ActivityScenario<MainActivity> s=ActivityScenario.launch(MainActivity.class)){await("Table Status");s.onActivity(a->seed(a,false,false));see("Sessions");onView(withText("Sessions")).perform(click());see("Select a session to see its leaderboard.");onView(withText("ROYAL TOP 3")).check(doesNotExist());capture("46-scoreboard-empty-session");}
     }
     @Test public void scoreCardsShowPersonalChangeAndSessionAndOfflineBigState()throws Exception{
         try(ActivityScenario<MainActivity> s=ActivityScenario.launch(MainActivity.class)){await("Table Status");s.onActivity(a->seed(a,false,true));see("Last played round  +100");see("70 points behind leader");
