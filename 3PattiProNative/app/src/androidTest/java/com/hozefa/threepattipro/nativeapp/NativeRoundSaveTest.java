@@ -67,7 +67,7 @@ public class NativeRoundSaveTest {
             open(s);bid180();fill("Player a","Player b",true);submit();saved(s);assertEquals(before.size()+1,ids().size());
             ready(s);fill("Player c","Player a",false);submit();saved(s);assertEquals(before.size()+2,ids().size());
             onView(withContentDescription("More options")).perform(click());onView(withText("Settings")).inRoot(isDialog()).perform(click());
-            onView(withText("Clear the unfinished round")).perform(scrollTo(),click());onView(withText("Discard draft")).inRoot(isDialog()).perform(click());s.onActivity(a->assertNull(field(a,"playing")));
+            onView(withText("Clear the unfinished round")).perform(scrollTo(),click());onView(withText("Clear round")).inRoot(isDialog()).perform(click());s.onActivity(a->assertNull(field(a,"playing")));
         }
     }
     private void failedThenRetry(boolean serverAlreadySaved)throws Exception{
@@ -79,7 +79,7 @@ public class NativeRoundSaveTest {
             assertEquals(before,ids());onView(withContentDescription("Hukum Player c")).perform(scrollTo(),click());s.onActivity(a->assertEquals("a",field(a,"hukum")));
             if(serverAlreadySaved){Map<String,Object> committed=JsonValues.object(new org.json.JSONObject(draft[1]));committed.put("source","manual");Tasks.await(store.collection("rounds").document(draft[0]).set(committed),20,TimeUnit.SECONDS);}
             s.recreate();ready(s);s.onActivity(a->{assertEquals(draft[0],field(a,"pendingRoundId"));assertEquals(draft[1],field(a,"pendingRoundJson"));assertEquals(draft[2],field(a,"pendingRoundTimestamp"));});
-            onView(withContentDescription("More options")).perform(click());onView(withText("Settings")).inRoot(isDialog()).perform(click());onView(withText("Retry unconfirmed round")).perform(scrollTo(),click());onView(withText("Retry")).inRoot(isDialog()).perform(click());saved(s);
+            onView(withContentDescription("More options")).perform(click());onView(withText("Settings")).inRoot(isDialog()).perform(click());onView(withText("Try saving the round again")).perform(scrollTo(),click());onView(withText("Retry")).inRoot(isDialog()).perform(click());saved(s);
             assertEquals(before.size()+1,ids().size());assertTrue(ids().contains(draft[0]));assertEquals(Long.valueOf(180),Tasks.await(store.collection("rounds").document(draft[0]).get(Source.SERVER),20,TimeUnit.SECONDS).getLong("bid"));
             s.recreate();ready(s);assertEquals(before.size()+1,ids().size());s.onActivity(a->{assertNull(field(a,"pendingRoundId"));assertEquals(2,field(a,"tab"));});
         }
