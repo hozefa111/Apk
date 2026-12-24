@@ -68,21 +68,21 @@ final class BulkWritePlan {
                 if(existing==null)continue;
                 JSONObject fields=existing.optJSONObject("fields"),source=fields==null?null:fields.optJSONObject("source");
                 if("delete".equals(kind)&&path.startsWith("rounds/")&&source!=null&&"online".equals(source.optString("stringValue")))
-                    throw new IOException("Completed online hands are immutable. Delete their stopped session instead.");
+                    throw new IOException("Online hands cannot be deleted one by one. Delete their finished session instead.");
                 if(!write.getJSONObject("currentDocument").getString("updateTime").equals(existing.optString("updateTime")))
-                    throw new IOException("Newer record at "+path+". Kept unchanged; export recovery backup before resolving.");
+                    throw new IOException("Someone changed "+path+" in the meantime. The newer version was kept.");
             }else if("rename".equals(kind)){
                 if(existing==null)throw new IOException("Rename target removed: "+path);
                 if(!write.getJSONObject("currentDocument").getString("updateTime").equals(existing.optString("updateTime"))){
                     JSONObject intended=write.getJSONObject("update").getJSONObject("fields"),actual=existing.optJSONObject("fields");
                     Iterator<String> keys=intended.keys();
                     while(keys.hasNext()){String key=keys.next();if(actual==null||!actual.has(key)||!sameJson(actual.get(key),intended.get(key)))
-                        throw new IOException("Rename conflict at "+path+". Newer record kept unchanged.");}
+                        throw new IOException("Someone changed "+path+" in the meantime. The newer version was kept.");}
                     continue;
                 }
             }else if(existing!=null){
                 if(!sameJson(existing.getJSONObject("fields"),write.getJSONObject("update").getJSONObject("fields")))
-                    throw new IOException("Restore conflict at "+path+". Kept unchanged.");
+                    throw new IOException("The backup differs from the current scores ("+path+"). The current ones were kept.");
                 continue;
             }
             pending.put(write);
