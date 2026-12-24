@@ -38,6 +38,8 @@ jobs:
           api-level: ${{ matrix.api }}
           arch: x86_64
           disable-animations: false
+          # Android 15 WebView stalls on the legacy SwiftShader renderer, so it uses Mesa like the online workflow.
+          emulator-options: -no-window -gpu ${{ matrix.api == 35 && 'lavapipe' || 'swiftshader_indirect' }} -no-snapshot -noaudio -no-boot-anim
           script: bash 3PattiProNative/scripts/run_sandbox_verification.sh
       - uses: actions/upload-artifact@v4
         if: always()
