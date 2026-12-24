@@ -446,7 +446,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
     }
     private void leadingIcon(TextView view,int drawable,int size,int tint){
         android.graphics.drawable.Drawable icon=getDrawable(drawable).mutate();icon.setTint(tint);icon.setBounds(0,0,dp(size),dp(size));
-        view.setCompoundDrawablesRelative(icon,null,null,null);view.setCompoundDrawablePadding(dp(9));
+        view.setCompoundDrawablesRelative(icon,null,null,null);view.setCompoundDrawablePadding(dp(7));
     }
     private TextView button(String label,boolean primary,Runnable action) {
         TextView b=text(label,14,primary?BG:WHITE,true);
@@ -518,7 +518,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         toolbar.setOrientation(largeText?LinearLayout.VERTICAL:LinearLayout.HORIZONTAL);
         toolbar.setGravity(largeText?Gravity.START:Gravity.CENTER_VERTICAL);
         LinearLayout heading=column();
-        TextView appName=text("3 PATTI PRO",21,GOLD,true);leadingIcon(appName,R.drawable.ic_spade,22,GOLD);
+        TextView appName=text("3 PATTI PRO",19,GOLD,true);leadingIcon(appName,R.drawable.ic_spade,20,GOLD);
         appName.setMaxLines(1);appName.setAutoSizeTextTypeUniformWithConfiguration(14,21,1,android.util.TypedValue.COMPLEX_UNIT_SP);
         heading.addView(appName);
         gap(heading,5);
@@ -785,7 +785,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         }
         if(players.isEmpty()){empty("No players yet. Add the first player as admin.");return;}
         LinearLayout filters=row();
-        for(String f:new String[]{"all","active","benched"}){TextView c=chip(f.toUpperCase(Locale.ROOT),rosterFilter.equals(f),true,()->{rosterFilter=f;render(false);});LinearLayout.LayoutParams part=new LinearLayout.LayoutParams(0,dp(48),1);if(filters.getChildCount()>0)part.leftMargin=dp(8);filters.addView(c,part);}
+        for(String f:new String[]{"all","active","benched"}){TextView c=chip(f.toUpperCase(Locale.ROOT),rosterFilter.equals(f),true,()->{rosterFilter=f;render(false);});c.setMaxLines(1);c.setPadding(dp(4),0,dp(4),0);c.setAutoSizeTextTypeUniformWithConfiguration(9,13,1,android.util.TypedValue.COMPLEX_UNIT_SP);LinearLayout.LayoutParams part=new LinearLayout.LayoutParams(0,dp(48),1);if(filters.getChildCount()>0)part.leftMargin=dp(8);filters.addView(c,part);}
         content.addView(filters);gap(content,16);
         List<Map<String,Object>> roster=new ArrayList<>(players);
         roster.sort(Comparator.comparing(p->Boolean.FALSE.equals(p.get("active"))));
