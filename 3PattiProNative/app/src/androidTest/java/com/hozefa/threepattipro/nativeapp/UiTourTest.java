@@ -18,7 +18,7 @@ public class UiTourTest {
     private static final Class<?>[] NONE={},MAP={Map.class};
     private void on(Step step){s.onActivity(a->{try{step.run(a);}catch(Exception e){throw new RuntimeException(e);}});}
     private void shot(String name)throws Exception{
-        Thread.sleep(650);Bitmap b=InstrumentationRegistry.getInstrumentation().getUiAutomation().takeScreenshot();if(b==null)return;
+        Thread.sleep(650);Bitmap b=InstrumentationRegistry.getInstrumentation().getUiAutomation().takeScreenshot();if(b==null)try(InputStream in=new android.os.ParcelFileDescriptor.AutoCloseInputStream(InstrumentationRegistry.getInstrumentation().getUiAutomation().executeShellCommand("screencap -p"))){b=android.graphics.BitmapFactory.decodeStream(in);}if(b==null){System.out.println("TOUR FAILED no picture "+name);return;}
         File d=new File(InstrumentationRegistry.getInstrumentation().getTargetContext().getFilesDir(),"tour");d.mkdirs();
         int w=420;Bitmap c=Bitmap.createScaledBitmap(b.copy(Bitmap.Config.ARGB_8888,false),w,b.getHeight()*w/b.getWidth(),true);
         try(OutputStream o=new FileOutputStream(new File(d,String.format(Locale.US,"%02d-%s.jpg",number++,name)))){c.compress(Bitmap.CompressFormat.JPEG,68,o);}
