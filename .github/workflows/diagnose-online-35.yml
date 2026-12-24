@@ -1,0 +1,42 @@
+name: Diagnose online table on Android 15
+on:
+  push:
+    branches: [claude/diagnose-online-35]
+permissions:
+  contents: read
+jobs:
+  online:
+    name: ${{ matrix.code }} animations-${{ matrix.animations }} run-${{ matrix.run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        code: [fd55613, 90261d5]
+        animations: ['on', 'off']
+        run: [1, 2]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: tools
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          path: app
+      - run: git -C app checkout -q ${{ matrix.code }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - run: gradle -p app/3PattiProNative assembleSandbox assembleSandboxAndroidTest
+      - run: sudo chmod 666 /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          disable-animations: ${{ matrix.animations == 'off' }}
+          emulator-options: -no-window -gpu lavapipe -no-snapshot -noaudio -no-boot-anim
+          script: bash tools/.github/diagnose-online-35.sh
