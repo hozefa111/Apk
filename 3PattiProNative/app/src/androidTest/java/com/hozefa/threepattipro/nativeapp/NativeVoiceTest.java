@@ -34,7 +34,7 @@ public class NativeVoiceTest {
         long end=System.currentTimeMillis()+30000;java.util.concurrent.atomic.AtomicBoolean ready=new java.util.concurrent.atomic.AtomicBoolean();
         while(System.currentTimeMillis()<end){scenario.onActivity(a->ready.set((Boolean)field(a,"liveConnected")&&!(Boolean)field(a,"busy")&&((List<?>)field(a,"players")).size()==3));if(ready.get())break;Thread.sleep(100);}assertTrue("Verified three-player voice fixture",ready.get());
         idle(scenario);onView(withContentDescription("Round")).perform(click());idle(scenario);
-        onView(withText("🎙  Voice se round add karo")).perform(scrollTo(),click());await("Voice Round · PLAYERS");
+        onView(withText("Voice se round add karo")).perform(scrollTo(),click());await("Voice Round · PLAYERS");
     }
     private void input(String value,String next)throws Exception{
         onView(withContentDescription("Voice answer fallback")).inRoot(isDialog()).perform(scrollTo(),replaceText(value),androidx.test.espresso.action.ViewActions.closeSoftKeyboard());

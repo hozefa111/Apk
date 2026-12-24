@@ -34,7 +34,7 @@ public class NativeNavigationTest {
         Assume.assumeTrue(BuildConfig.USE_EMULATORS);
         try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
             waitFor("Table Status");capture("01-home");
-            for(String screen:new String[]{"Players","Ranks","History","Home"}){onView(withText(screen)).perform(click());capture("02-"+screen.toLowerCase(java.util.Locale.ROOT));}
+            for(String screen:new String[]{"Players","Ranks","History","Home"}){onView(withContentDescription(screen)).perform(click());capture("02-"+screen.toLowerCase(java.util.Locale.ROOT));}
             onView(withContentDescription("More options")).perform(click());onView(withText("Search")).perform(click());
             onView(withHint("Name, bid, result or session")).perform(typeText("Player"),androidx.test.espresso.action.ViewActions.closeSoftKeyboard());
             onView(withText("♣  Player a")).check(matches(isDisplayed()));capture("03-search");
