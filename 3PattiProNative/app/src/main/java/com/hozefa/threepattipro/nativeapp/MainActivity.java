@@ -574,7 +574,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
             syncBannerSlot.addView(saved);gap(syncBannerSlot,14);
         }else{
             LinearLayout banner=panel();
-            banner.addView(text(quotaPaused?"Sync paused · Firebase limit":"Connection unavailable",16,GOLD,true));gap(banner,10);
+            banner.addView(text(quotaPaused?"Sync paused · Daily limit reached":"Connection unavailable",16,GOLD,true));gap(banner,10);
             banner.addView(text(syncProblem+retryDescription(),13,MUTED,false));
             if(hasData){gap(banner,8);banner.addView(text("Showing the last saved table. Changes are disabled until live sync returns.",13,WHITE,false));}
             syncBannerSlot.addView(banner);gap(syncBannerSlot,14);
@@ -777,11 +777,14 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         p.addView(text(message,14,MUTED,false));
         content.addView(p);gap(content,12);motion.enter(p,0);
     }
+    private void deleteMany(String label,Runnable action){
+        gap(content,14);TextView delete=button(label,false,action);delete.setTextColor(RED);content.addView(delete);gap(content,8);
+    }
     private void playersPage() {
         title(content,"Players","Active and benched members of your table");
         if(loggedIn){
             content.addView(button("＋  Add a Player",true,this::addPlayerDialog));gap(content,18);
-            content.addView(button("Delete Multiple Players",false,()->selectMultipleDeletion("players",players)));gap(content,12);
+            
         }
         if(players.isEmpty()){empty("No players yet. Add the first player as admin.");return;}
         LinearLayout filters=row();
@@ -818,6 +821,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
             }
             content.addView(card);gap(content,12);
         }
+        if(loggedIn)deleteMany("Delete Multiple Players",()->selectMultipleDeletion("players",players));
     }
     private void playerActions(Map<String,Object> player) {
         if(!loggedIn) {
@@ -1197,7 +1201,6 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         LinearLayout.LayoutParams l1=new LinearLayout.LayoutParams(0,dp(48),1);l1.rightMargin=dp(10);
         toggle.addView(roundTab,l1);toggle.addView(sessionTab,new LinearLayout.LayoutParams(0,dp(48),1));
         content.addView(toggle);gap(content,18);
-        if(loggedIn){content.addView(button(historyTab==0?"Delete Multiple Rounds":"Delete Multiple Sessions",false,()->selectMultipleDeletion(historyTab==0?"rounds":"sessions",historyTab==0?gameRounds():sessions)));gap(content,12);}
         if(historyTab==0) {
             List<Map<String,Object>> history=gameRounds();
             if(history.isEmpty())empty("No rounds recorded yet.");
@@ -1234,6 +1237,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
                 }));
             }
         }
+        if(loggedIn)deleteMany(historyTab==0?"Delete Multiple Rounds":"Delete Multiple Sessions",()->selectMultipleDeletion(historyTab==0?"rounds":"sessions",historyTab==0?gameRounds():sessions));
     }
     private void sessionActions(Map<String,Object> session) {
         if(!loggedIn){showSessionSummary(session);return;}
@@ -1341,16 +1345,16 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
     }
     private void roundPage() {
         if(!loggedIn){empty("Admin login is required to add rounds.");return;}
-        title(content,"New Hukum Round","Select players and preview scores before saving");
+        title(content,"New Round","Choose the players, the bid and the result");
         final List<Map<String,Object>> active=activePlayers();
         if(playing==null)playing=activeIds();
         if(active.size()<3){empty("At least 3 active players are required.");return;}
         roundPlayingButtons.clear();roundHukumButtons.clear();roundPartnerButtons.clear();
-        content.addView(button("Voice se round add karo",false,this::startVoiceRound));
-        gap(content,8);content.addView(text("Optional voice guide. Neeche purana manual form bhi use kar sakte ho.",12,MUTED,false));gap(content,18);
+        content.addView(button("Add round by voice",false,this::startVoiceRound));
+        gap(content,18);
 
         label(content,"01  •  Who's playing");
-        LinearLayout participants=panel();
+        LinearLayout participants=panel();PairGrid participantGrid=new PairGrid(this);participants.addView(participantGrid,lp(-1,-2));
         for(Map<String,Object> player:active){
             final String pid=id(player);
             TextView pick=chip(str(player,"name"),playing.contains(pid),false,()->{
@@ -1362,7 +1366,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
                 }
                 updateRoundForm();
             });
-            participants.addView(pick,spacedRow(8));
+            participantGrid.addView(pick);
             roundPlayingButtons.put(pid,pick);
         }
         content.addView(participants);gap(content,18);
@@ -1392,14 +1396,14 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
 
         roundHukumSection=column();
         label(roundHukumSection,"03  •  Choose Hukum");
-        LinearLayout hukumBox=panel();
+        LinearLayout hukumBox=panel();PairGrid hukumGrid=new PairGrid(this);hukumBox.addView(hukumGrid,lp(-1,-2));
         for(Map<String,Object> player:active){
             String pid=id(player);
             TextView pick=chip(str(player,"name"),false,true,()->{
                 if(roundSaving||busy||pendingRoundId!=null)return;
                 hukum=pid;partners.remove(pid);updateRoundForm();
             });
-            hukumBox.addView(pick,spacedRow(8));
+            hukumGrid.addView(pick);
             roundHukumButtons.put(pid,pick);
         }
         roundHukumSection.addView(hukumBox);gap(roundHukumSection,18);
@@ -1407,7 +1411,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
 
         roundPartnerSection=column();
         label(roundPartnerSection,"04  •  Choose Partner(s)");
-        LinearLayout partnerBox=panel();
+        LinearLayout partnerBox=panel();PairGrid partnerGrid=new PairGrid(this);partnerBox.addView(partnerGrid,lp(-1,-2));
         for(Map<String,Object> player:active){
             String pid=id(player);
             TextView pick=chip(str(player,"name"),false,false,()->{
@@ -1415,7 +1419,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
                 if(!partners.add(pid))partners.remove(pid);
                 updateRoundForm();
             });
-            partnerBox.addView(pick,spacedRow(8));
+            partnerGrid.addView(pick);
             roundPartnerButtons.put(pid,pick);
         }
         roundPartnerSection.addView(partnerBox);gap(roundPartnerSection,18);
@@ -1444,9 +1448,9 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         content.addView(roundPreviewSection);
         roundHintView=text("",12,MUTED,false);
         content.addView(roundHintView);gap(content,14);
-        roundSaveView=button("✓  Save Round to Firebase",true,this::saveRound);
+        roundSaveView=button("✓  Save this round",true,this::saveRound);
         content.addView(roundSaveView);gap(content,12);
-        content.addView(text("Uses your existing Firebase data. Saving happens only after confirmation.",11,MUTED,false));
+        content.addView(text("You can check everything once more before it is saved.",11,MUTED,false));
         updateRoundForm();
     }
     private LinearLayout.LayoutParams spacedRow(int spacing){
@@ -1515,11 +1519,11 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
                 partners.isEmpty()?"Choose at least one partner.":
                 playing.size()-partners.size()-1<1?"At least one non-partner must be playing.":
                 outcome==null?"Select Hukum Win or Lose.":"Preview verified. Check the scores before saving.";
-        roundHintView.setText(roundSaving?"Saving round to Firebase…":pendingRoundId!=null?"Unconfirmed save: selections locked. Retry to confirm the same round.":hint);
+        roundHintView.setText(roundSaving?"Saving the round…":pendingRoundId!=null?"Unconfirmed save: selections locked. Retry to confirm the same round.":hint);
         roundSaveView.setVisibility(ready?View.VISIBLE:View.GONE);
         roundSaveView.setEnabled(ready&&liveConnected&&!roundSaving&&!busy);
         roundSaveView.setAlpha(roundSaving||busy?0.55f:1f);
-        roundSaveView.setText(roundSaving?"Saving…":"✓  Save Round to Firebase");
+        roundSaveView.setText(roundSaving?"Saving…":"✓  Save this round");
     }
     private void chooseBid(){
         if(roundSaving||busy||pendingRoundId!=null)return;
@@ -2168,20 +2172,20 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         }
         content.addView(button("Share Studio",false,()->{tab=8;render(true);}));gap(content,12);
         label(content,"DATA SAFETY");
-        content.addView(button("Export JSON backup",true,this::exportBackup));gap(content,10);
+        content.addView(button("Save a backup",true,this::exportBackup));gap(content,10);
         content.addView(text("Backups include player names, scores and sessions. Keep exported files private.",12,MUTED,false));gap(content,12);
-        content.addView(button("Export last recovery backup",false,()->api.exportRecoveryBackup(bytes->{startExport(bytes,null,"3patti-recovery.json");})));gap(content,12);
-        content.addView(button("Refresh live data",false,()->api.refresh()));gap(content,12);
+        content.addView(button("Save the last automatic backup",false,()->api.exportRecoveryBackup(bytes->{startExport(bytes,null,"3patti-recovery.json");})));gap(content,12);
+        content.addView(button("Refresh scores",false,()->api.refresh()));gap(content,12);
         content.addView(button("Data sync details",false,()->new MotionDialogBuilder(this,motion).setTitle("Data sync details").setMessage(api.performanceSummary()).setPositiveButton("Close",null).show()));gap(content,12);
         if(pendingRoundId!=null){content.addView(button("Retry unconfirmed round",true,this::retryPendingRound));gap(content,12);}
-        content.addView(button("Discard local round draft",false,()->new MotionDialogBuilder(this,motion).setTitle("Discard draft?").setMessage(pendingRoundId==null?"Remove your unsaved form selections?":"This round has an unconfirmed save. Refresh and check History before discarding; it may already be saved.").setNegativeButton("Keep",null).setPositiveButton("Discard draft",(d,w)->{resetRound();notice("Local draft discarded");}).show()));
+        content.addView(button("Clear the unfinished round",false,()->new MotionDialogBuilder(this,motion).setTitle("Discard draft?").setMessage(pendingRoundId==null?"Remove your unsaved form selections?":"This round has an unconfirmed save. Refresh and check History before discarding; it may already be saved.").setNegativeButton("Keep",null).setPositiveButton("Discard draft",(d,w)->{resetRound();notice("Local draft discarded");}).show()));
         if(loggedIn){
             if(shownPendingBulk){
                 gap(content,12);content.addView(text("An interrupted data operation needs attention. Completed batches stay saved. Other changes are paused until you retry or stop it.",13,GOLD,false));
                 gap(content,12);content.addView(button("Retry interrupted data operation",true,api::resumeBulkOperation));
                 gap(content,12);content.addView(button("Stop interrupted operation",false,()->new MotionDialogBuilder(this,motion).setTitle("Stop remaining batches?").setMessage("Already completed batches stay in Firebase. Accepted session deletions will still finish on the server. Only remaining unsubmitted requests stop. Export the recovery backup before resolving a partial operation.").setNegativeButton("Keep pending",null).setPositiveButton("Stop remaining",(d,w)->api.abandonBulkOperation()).show()));
             }
-            gap(content,12);content.addView(button("Restore backup / import HH legacy JSON",false,()->{Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT);intent.addCategory(Intent.CATEGORY_OPENABLE);intent.setType("application/json");startActivityForResult(intent,702);}));
+            gap(content,12);content.addView(button("Restore a backup",false,()->{Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT);intent.addCategory(Intent.CATEGORY_OPENABLE);intent.setType("application/json");startActivityForResult(intent,702);}));
             gap(content,12);content.addView(button("Clear all rounds and sessions",false,this::clearHistoryDialog));
         }
         gap(content,20);content.addView(text("3 Patti PRO\nYour players, scores and game sessions",12,MUTED,false));

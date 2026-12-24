@@ -54,12 +54,12 @@ public class NativeRoundSaveTest {
         onView(withText(win?"✓   Hukum Win":"✕   Hukum Lose")).perform(scrollTo(),click());
     }
     private void bid180(){onView(withContentDescription("Choose bid amount")).perform(scrollTo(),click());onView(withText("180")).inRoot(isDialog()).perform(click());}
-    private void submit(){onView(withText("✓  Save Round to Firebase")).perform(scrollTo(),click());onView(withText("Save Round")).inRoot(isDialog()).perform(click());}
+    private void submit(){onView(withText("✓  Save this round")).perform(scrollTo(),click());onView(withText("Save Round")).inRoot(isDialog()).perform(click());}
     private void saved(ActivityScenario<MainActivity> s)throws Exception{
         await(s,a->field(a,"pendingRoundId")==null&&!(Boolean)field(a,"roundSaving"));
         onView(withText("Round saved successfully")).inRoot(isDialog()).check(matches(isDisplayed()));
         s.onActivity(a->{assertEquals(2,field(a,"tab"));assertEquals(new LinkedHashSet<>(Arrays.asList("a","b","c")),field(a,"playing"));assertEquals(155,field(a,"bid"));assertNull(field(a,"hukum"));assertNull(field(a,"outcome"));assertTrue(((Set<?>)field(a,"partners")).isEmpty());assertNull(field(a,"pendingRoundJson"));assertNull(field(a,"pendingRoundKey"));});
-        onView(withText("Not Now")).inRoot(isDialog()).perform(click());onView(withText("New Hukum Round")).check(matches(isDisplayed()));
+        onView(withText("Not Now")).inRoot(isDialog()).perform(click());onView(withText("New Round")).check(matches(isDisplayed()));
         onView(withContentDescription("Playing Round save extra")).check(matches(withText("○   Round save extra")));
     }
     @Test public void manualSaveRetainsPlayersResetsFieldsAndAcceptsNextRound()throws Exception{
@@ -67,7 +67,7 @@ public class NativeRoundSaveTest {
             open(s);bid180();fill("Player a","Player b",true);submit();saved(s);assertEquals(before.size()+1,ids().size());
             ready(s);fill("Player c","Player a",false);submit();saved(s);assertEquals(before.size()+2,ids().size());
             onView(withContentDescription("More options")).perform(click());onView(withText("Settings")).inRoot(isDialog()).perform(click());
-            onView(withText("Discard local round draft")).perform(scrollTo(),click());onView(withText("Discard draft")).inRoot(isDialog()).perform(click());s.onActivity(a->assertNull(field(a,"playing")));
+            onView(withText("Clear the unfinished round")).perform(scrollTo(),click());onView(withText("Discard draft")).inRoot(isDialog()).perform(click());s.onActivity(a->assertNull(field(a,"playing")));
         }
     }
     private void failedThenRetry(boolean serverAlreadySaved)throws Exception{
