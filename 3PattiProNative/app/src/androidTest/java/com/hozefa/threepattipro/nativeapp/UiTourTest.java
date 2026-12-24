@@ -59,7 +59,7 @@ public class UiTourTest {
         shot("start-without-data");load(false);tab(0);page("home-visitor",2);tab(1);page("players-visitor",1);
         load(true);tab(0);page("home-admin",5);tab(1);page("players",1);bottom("players-end");
         tab(2);page("round-empty",4);
-        on(a->{set(a,"hukum","a");set(a,"outcome","win");@SuppressWarnings("unchecked") Set<String> p=(Set<String>)get(a,"partners");p.add("c");call(a,"render",new Class<?>[]{boolean.class},true);});page("round-filled",5);
+        on(a->{set(a,"hukum","a");set(a,"outcome","win");@SuppressWarnings("unchecked") Set<String> p=(Set<String>)get(a,"partners");p.add("c");call(a,"render",new Class<?>[]{boolean.class},true);});page("round-filled",5);final int[] tall={0};on(b->tall[0]=Math.round(((android.widget.ScrollView)get(b,"scroll")).getChildAt(0).getHeight()/b.getResources().getDisplayMetrics().density));shot("round-height-"+tall[0]);
         tab(3);page("ranks",4);on(a->{set(a,"rankFilter","custom");call(a,"render",new Class<?>[]{boolean.class},true);});page("ranks-custom",1);on(a->set(a,"rankFilter","all"));
         on(a->{set(a,"ranksSessions",true);call(a,"render",new Class<?>[]{boolean.class},true);});page("ranks-session",2);on(a->set(a,"ranksSessions",false));
         tab(4);page("history",1);bottom("history-end");on(a->{set(a,"historyTab",1);call(a,"render",new Class<?>[]{boolean.class},true);});page("history-sessions",1);bottom("history-sessions-end");on(a->set(a,"historyTab",0));
