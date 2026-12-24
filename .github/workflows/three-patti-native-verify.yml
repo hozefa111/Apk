@@ -37,9 +37,9 @@ jobs:
         with:
           api-level: ${{ matrix.api }}
           arch: x86_64
-          # The online lobby animates without pause. On the Android 15 emulator the test
-          # tool then waits for a still screen until it times out, in every app version.
-          disable-animations: ${{ matrix.api == 35 }}
+          # The online lobby animates without pause. The test tool then waits for a still
+          # screen until it times out, in every app version. Android 8 keeps them on.
+          disable-animations: ${{ matrix.api != 26 }}
           # Android 15 WebView stalls on the legacy SwiftShader renderer, so it uses Mesa like the online workflow.
           emulator-options: -no-window -gpu ${{ matrix.api == 35 && 'lavapipe' || 'swiftshader_indirect' }} -no-snapshot -noaudio -no-boot-anim
           script: bash 3PattiProNative/scripts/run_sandbox_verification.sh
