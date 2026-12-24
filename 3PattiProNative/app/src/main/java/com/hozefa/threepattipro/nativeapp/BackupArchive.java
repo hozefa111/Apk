@@ -17,18 +17,18 @@ public final class BackupArchive {
         for(int i=0;i<json.length();i++){char c=json.charAt(i);
             if(quoted){if(escaped)escaped=false;else if(c=='\\')escaped=true;else if(c=='\"')quoted=false;}
             else if(c=='\"')quoted=true;
-            else if(c=='{'||c=='['){if(++depth>128)throw new IOException("This file is not a valid backup");}
-            else if(c=='}'||c==']'){if(--depth<0)throw new IOException("This file is not a valid backup");}
+            else if(c=='{'||c=='['){if(++depth>128)throw new IOException("Backup JSON nesting is too deep");}
+            else if(c=='}'||c==']'){if(--depth<0)throw new IOException("Invalid backup JSON");}
         }
-        if(quoted||depth!=0)throw new IOException("This backup file is incomplete");
+        if(quoted||depth!=0)throw new IOException("Incomplete backup JSON");
         JSONTokener tokener=new JSONTokener(json);Object parsed=tokener.nextValue();
-        if(!(parsed instanceof JSONObject)||tokener.nextClean()!=0)throw new IOException("This file is not a valid backup");
+        if(!(parsed instanceof JSONObject)||tokener.nextClean()!=0)throw new IOException("Choose one complete JSON backup object");
         return (JSONObject)parsed;
     }
     public static String path(JSONObject document,String project)throws Exception{
         String prefix="projects/"+project+"/databases/(default)/documents/";
         String name=document.getString("name");
-        if(!name.startsWith(prefix))throw new IOException("This backup belongs to another table");
+        if(!name.startsWith(prefix))throw new IOException("Backup belongs to another Firebase project");
         String path=name.substring(prefix.length());String[] parts=path.split("/",-1);
         if(parts.length!=2 || !Arrays.asList("players","rounds","sessions").contains(parts[0]) || parts[1].isEmpty() || parts[1].equals(".") || parts[1].equals(".."))throw new IOException("Invalid backup document path");
         if(utf8(parts[1])>1500||RESERVED.matcher(parts[1]).matches())throw new IOException("Invalid Firestore document ID");
@@ -43,16 +43,16 @@ public final class BackupArchive {
     }
     public static List<JSONObject> validate(byte[] bytes,String project)throws Exception{
         JSONObject backup=parseJson(bytes);
-        if(!"3patti-firestore-v1".equals(backup.optString("format")) || !project.equals(backup.optString("project")))throw new IOException("This is not a backup of your 3 Patti PRO table");
+        if(!"3patti-firestore-v1".equals(backup.optString("format")) || !project.equals(backup.optString("project")))throw new IOException("Choose a 3 Patti PRO backup for this Firebase project");
         JSONArray documents=backup.getJSONArray("documents");
         List<JSONObject> result=new ArrayList<>();Set<String> paths=new HashSet<>();
         for(int i=0;i<documents.length();i++){
             JSONObject doc=documents.getJSONObject(i);String path=path(doc,project);
-            if(!paths.add(path))throw new IOException("This backup holds the same entry twice");
+            if(!paths.add(path))throw new IOException("Duplicate backup record");
             JSONObject fields=doc.getJSONObject("fields");long size=validateFields(fields,0);
             // Firestore document size = name (segments + 16), fields, and 32-byte overhead.
             for(String segment:path.split("/"))size+=utf8(segment)+1;
-            if(size+48>1_048_576)throw new IOException("One entry in this backup is too large: "+path);
+            if(size+48>1_048_576)throw new IOException("Backup record exceeds Firestore's 1 MiB document limit: "+path);
             if(path.startsWith("players/")){
                 String name=fields.getJSONObject("name").getString("stringValue");
                 if(name.trim().isEmpty()||name.length()>200)throw new IOException("Invalid player name in backup");

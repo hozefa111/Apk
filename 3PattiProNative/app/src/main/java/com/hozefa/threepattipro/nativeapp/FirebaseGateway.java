@@ -263,7 +263,7 @@ public final class FirebaseGateway {
         if(error.getCode()==FirebaseFirestoreException.Code.RESOURCE_EXHAUSTED){recordQuota(null);return;}
         synchronized(snapshotLock){retry.unavailable(retryClock.getAsLong());}
         String message=error.getCode()==FirebaseFirestoreException.Code.PERMISSION_DENIED?
-                "This account is not allowed to do that. Log in with the admin account and try again.":
+                "Firebase access denied. Check the signed-in account and project rules.":
                 "Connection interrupted ("+error.getCode().name()+"). Saved data remains available.";
         publishProblem(message);removeSubscriptions();scheduleNext();
     }
@@ -311,10 +311,10 @@ public final class FirebaseGateway {
     private void commit(JSONArray requestWrites)throws Exception {commit(requestWrites,false,null);}
     private void commit(JSONArray requestWrites,boolean manualRound,Long startRevision)throws Exception {
         final JSONArray writes=new JSONArray(requestWrites.toString());
-        if(retry.remaining(retryClock.getAsLong())>0)throw new IOException("Still reconnecting. Try again in a moment.");
+        if(retry.remaining(retryClock.getAsLong())>0)throw new IOException("Sync retry is pending");
         final String owner=bulkOwner();
         final String fingerprint=DocumentVersion.of(new JSONObject().put("owner",owner).put("writes",writes).put("manualRound",manualRound));final String commandId;
-        synchronized(trackerWriteIntents){String[] intent=trackerWriteIntents.get(requestWrites);if(intent==null){intent=new String[]{UUID.randomUUID().toString().replace("-",""),fingerprint};trackerWriteIntents.put(requestWrites,intent);}if(!intent[1].equals(fingerprint))throw new IOException("This save has changed. Check it and save again.");commandId=intent[0];}
+        synchronized(trackerWriteIntents){String[] intent=trackerWriteIntents.get(requestWrites);if(intent==null){intent=new String[]{UUID.randomUUID().toString().replace("-",""),fingerprint};trackerWriteIntents.put(requestWrites,intent);}if(!intent[1].equals(fingerprint))throw new IOException("Write command changed. Review and create a new save.");commandId=intent[0];}
         final DocumentReference journalEvent=firestore.collection("trackerChanges").document("native2_"+(manualRound?"round_":"")+commandId);
         for(int attempt=0;attempt<6;attempt++){
         final java.util.concurrent.atomic.AtomicReference<Map<String,Object>> attempted=new java.util.concurrent.atomic.AtomicReference<>();
@@ -326,7 +326,7 @@ public final class FirebaseGateway {
                 DocumentReference syncRef=firestore.document("trackerSync/state");DocumentSnapshot syncSnapshot=transaction.get(syncRef);Map<String,Object> sync=TrackerJournalSync.head(syncSnapshot);attempted.set(sync);
                 boolean sessionEdits=false;for(int i=0;i<writes.length();i++){JSONObject w=writes.getJSONObject(i);String name=w.has("delete")?w.getString("delete"):w.getJSONObject("update").getString("name");if(name.contains("/documents/sessions/"))sessionEdits=true;}
                 DocumentReference guardRef=firestore.document("meta/manualSession");DocumentSnapshot guard=manualRound||sessionEdits?transaction.get(guardRef):null;
-                if(startRevision!=null&&(guard==null||!guard.exists())&&TrackerJournalSync.number(sync,"revision")!=startRevision)throw new IOException("The session has changed. Refresh before starting another.");
+                if(startRevision!=null&&(guard==null||!guard.exists())&&TrackerJournalSync.number(sync,"revision")!=startRevision)throw new IOException("Session state changed. Synchronize before starting another.");
                 String pointer=guard!=null&&guard.exists()?guard.getString("sessionId"):null;
                 Map<String,Map<String,Object>> sessionAfter=new LinkedHashMap<>();
                 List<DocumentReference> refs=new ArrayList<>();
@@ -339,12 +339,12 @@ public final class FirebaseGateway {
                     DocumentSnapshot current=transaction.get(ref);
                     JSONObject expected=write.getJSONObject("currentDocument");
                     if(expected.has("exists")){
-                        if(current.exists()!=expected.getBoolean("exists"))throw new IOException("This was already added or removed. Refresh and try again.");
+                        if(current.exists()!=expected.getBoolean("exists"))throw new IOException("Record already exists or was removed. Refresh and retry.");
                     }else{
                         String token=expected.getString("updateTime");
-                        if(!token.startsWith("sdk1:"))throw new IOException("This change was started by an older app version. Save the last automatic backup, then stop it in Settings.");
+                        if(!token.startsWith("sdk1:"))throw new IOException("This operation uses an older sync version. Export its recovery backup before stopping it in Settings.");
                         if(!current.exists()||!token.equals(DocumentVersion.of(SdkDocuments.fields(current.getData()))))
-                            throw new IOException("Someone changed this in the meantime. Refresh and try again. The newer version was kept.");
+                            throw new IOException("Record changed. Refresh before saving; newer data was kept.");
                     }
                     if(write.has("delete")){edits.add(null);if(path.startsWith("sessions/"))sessionAfter.put(ref.getId(),null);continue;}
                     Map<String,Object> values=SdkDocuments.decode(write.getJSONObject("update").getJSONObject("fields"),firestore);
@@ -395,7 +395,7 @@ public final class FirebaseGateway {
     }
     private JSONObject readDocument(String collection,String id)throws Exception{
         DocumentSnapshot doc=Tasks.await(firestore.collection(collection).document(id).get(Source.SERVER),25,TimeUnit.SECONDS);
-        if(!doc.exists())throw new IOException("This was removed in the meantime. Refresh and check.");
+        if(!doc.exists())throw new IOException("Record not found");
         return new JSONObject().put("fields",SdkDocuments.fields(doc.getData()));
     }
     private static boolean invalidAuthentication(Throwable error){
@@ -423,7 +423,7 @@ public final class FirebaseGateway {
             if(signingOut||current==null||!user.getUid().equals(current.getUid()))throw new IOException("Your account changed. Please log in again before saving changes.");
             AdminSession next=new AdminSession(user.getUid(),result.getToken(),administrator,claimAdmin,result.getExpirationTimestamp()*1000L);
             adminSession=next;publishAuthentication();return next;
-        }catch(java.util.concurrent.TimeoutException timedOut){throw new IOException("Checking your login took too long. Check your connection and try again.",timedOut);}
+        }catch(java.util.concurrent.TimeoutException timedOut){throw new IOException("Authentication verification timed out. Check your connection and retry.",timedOut);}
         catch(Exception failure){if(invalidAuthentication(failure)){adminSession=null;publishAuthentication();}throw failure;}
         finally{if(role!=null&&!role.isDone())role.cancel(true);}
     }
@@ -472,7 +472,7 @@ public final class FirebaseGateway {
         if(delay==0&&freshSnapshot)return;
         ui.postDelayed(refreshLoop,delay>0?delay:30000);
     }
-    private String quotaMessage(){return "The daily limit for loading data is used up. The app tries again by itself.";}
+    private String quotaMessage(){return "Firebase request limit reached. Sync is paused; saved data is read-only. Retry is automatic. The exact project limit must be checked if this persists.";}
     private void publishProblem(String message){
         long deadline=retry.deadline();boolean quota=retry.quota();
         ui.post(()->{if(running){listener.snapshotContinuity(false);listener.syncState(false);listener.syncProblem(message,deadline,quota);}});
@@ -492,7 +492,7 @@ public final class FirebaseGateway {
         if(!journalHeadKnown)return;
         if(journalActive){loadJournal();return;}
         if(!historyRequested&&retry.remaining(retryClock.getAsLong())==0){ui.post(()->{if(running){listener.historyDeferred(true);listener.syncState(false);}});return;}
-        if(retry.remaining(retryClock.getAsLong())>0){publishProblem(retry.quota()?quotaMessage():"The app reconnects by itself.");scheduleNext();return;}
+        if(retry.remaining(retryClock.getAsLong())>0){publishProblem(retry.quota()?quotaMessage():"Connection unavailable. Automatic retry is scheduled.");scheduleNext();return;}
         try{
             Map<String,List<PagedFirestoreCollection.Snapshot>> collections;Map<String,Boolean> complete;Map<String,List<String>> bounds;long revision;
             synchronized(snapshotLock){collections=new HashMap<>(liveCollections);complete=new HashMap<>(collectionComplete);bounds=new HashMap<>(liveBoundaries);revision=liveRevision.get();}
@@ -506,7 +506,7 @@ public final class FirebaseGateway {
             }
             if(!server){
                 freshSnapshot=false;animationContinuity=false;
-                publishProblem("Waiting for the internet. The app reconnects by itself.");
+                publishProblem("Waiting for a server connection. The last saved table remains read-only; retry is automatic.");
                 scheduleNext();return;
             }
             CollectionSnapshot ps=decoded.get(0),rs=decoded.get(1),ss=decoded.get(2);
@@ -542,7 +542,7 @@ public final class FirebaseGateway {
                 listener.syncTimestamp(snapshotAt);listener.syncState(online);
             });
             scheduleNext();
-        }catch(Exception error){freshSnapshot=false;animationContinuity=false;retry.unavailable(retryClock.getAsLong());publishProblem("The scores could not be loaded. The app tries again by itself.");scheduleNext();}
+        }catch(Exception error){freshSnapshot=false;animationContinuity=false;retry.unavailable(retryClock.getAsLong());publishProblem("Cannot read the shared table. Saved data remains available; retry is automatic.");scheduleNext();}
     }
     private void loadJournal(){
         if(!foreground||retry.remaining(retryClock.getAsLong())>0){scheduleNext();return;}
@@ -590,7 +590,7 @@ public final class FirebaseGateway {
         Throwable cause=failure;
         while(!(cause instanceof FirebaseFirestoreException)&&cause.getCause()!=null)cause=cause.getCause();
         if(cause instanceof FirebaseFirestoreException&&((FirebaseFirestoreException)cause).getCode()==FirebaseFirestoreException.Code.RESOURCE_EXHAUSTED){recordQuota(null);return;}
-        retry.unavailable(retryClock.getAsLong());publishProblem("The connection was interrupted. The app reconnects by itself.");scheduleNext();
+        retry.unavailable(retryClock.getAsLong());publishProblem("Synchronization interrupted. Saved scores remain available; retry is automatic.");scheduleNext();
     }
     // A private read-only offline snapshot. It NEVER queues or replays mutations.
     private File snapshotFile(){return new File(context.getFilesDir(),"3patti_snapshot.json");}
@@ -842,7 +842,7 @@ public final class FirebaseGateway {
     }
     private JSONObject precondition(Map<String,String> expected,String path) throws Exception{
         String version=expected.get(path);
-        if(version==null||version.isEmpty())throw new IOException("Refresh before changing this");
+        if(version==null||version.isEmpty())throw new IOException("Refresh before changing this record");
         return new JSONObject().put("updateTime",version);
     }
     public void deleteDocument(String collection,String id,String success){deleteDocument(collection,id,success,versions.get(collection+"/"+id));}
@@ -915,7 +915,7 @@ public final class FirebaseGateway {
             JSONArray writes=new JSONArray();Map<String,String> expected=new HashMap<>();
             for(Map<String,Object> row:selected){
                 String path=collection+"/"+row.get("id");expected.put(path,(String)row.get("_updateTime"));
-                if("rounds".equals(collection)&&"online".equals(row.get("source")))throw new IOException("Online hands cannot be deleted one by one. Delete their finished session instead.");
+                if("rounds".equals(collection)&&"online".equals(row.get("source")))throw new IOException("Completed online hands are immutable. Delete their stopped session instead.");
                 writes.put(new JSONObject().put("delete",documentRoot+"/"+path).put("currentDocument",precondition(expected,path)));
             }
             startBulk("delete",writes,token);
@@ -939,8 +939,8 @@ public final class FirebaseGateway {
                 }while(result.optBoolean("pending"));
                 plan=plan.acknowledged();atomicSave(sessionDeleteFile(),plan.bytes());
             }
-            sessionDeleteFile().delete();if(hasSessionDeletePlan())throw new IOException("This phone could not finish the deletion");
-        }catch(Exception error){throw new PendingDataOperation("Deletion paused ("+(plan.total-plan.remaining.length())+"/"+plan.total+" done). Finish it in Settings with the same account. "+error.getMessage(),error);}
+            sessionDeleteFile().delete();if(hasSessionDeletePlan())throw new IOException("Cannot finish local deletion journal");
+        }catch(Exception error){throw new PendingDataOperation("Deletion paused ("+(plan.total-plan.remaining.length())+"/"+plan.total+" confirmed). Retry in Settings with the same account. Accepted deletions may still finish on the server. "+error.getMessage(),error);}
     }
     public interface Action { void run(String token) throws Exception; }
     public void write(String success,Action action) {
@@ -957,7 +957,7 @@ public final class FirebaseGateway {
             return;
         }
         if(!freshSnapshot){
-            notify("Not connected yet, so nothing was saved. Try again in a moment.");
+            notify("Waiting for live Firebase sync. Offline data is read-only.");
             onUi(onFailure);
             return;
         }
@@ -973,7 +973,7 @@ public final class FirebaseGateway {
                 AdminSession authorized=authorizeWrite(expectedUid,true);
                 if(!freshSnapshot || System.currentTimeMillis()-snapshotAt>60000){load();}
                 if(!freshSnapshot)throw new IOException("Data changed. Refresh and retry.");
-                if(hasPendingBulkOperation()&&!resumeBulk)throw new IOException("A change was interrupted. Finish or stop it in Settings first.");
+                if(hasPendingBulkOperation()&&!resumeBulk)throw new IOException("An interrupted data operation needs attention in Settings before other changes");
                 if(!loggedIn()||!expectedUid.equals(auth.getCurrentUser().getUid()))throw new IOException("Your account changed. Please log in again before saving changes.");
                 action.run(authorized.token);journalLatestHead=null;
                 if(success!=null&&!success.isEmpty())notify(success);
@@ -999,7 +999,7 @@ public final class FirebaseGateway {
         setBusy(true);
         dispatch(()->{
             try{
-                load();if(!freshSnapshot)throw new IOException("No connection. Try again in a moment.");
+                load();if(!freshSnapshot)throw new IOException("A live snapshot is required for backup");
                 JSONObject backup=new JSONObject().put("format","3patti-firestore-v1").put("project",project)
                     .put("exportedAt",Instant.now().toString()).put("documents",new JSONArray(rawDocuments.values()));
                 byte[] bytes=backup.toString().getBytes(StandardCharsets.UTF_8);
@@ -1013,10 +1013,10 @@ public final class FirebaseGateway {
         dispatch(()->{
             try{
                 File[] files=new File(context.getFilesDir(),"recovery").listFiles((dir,name)->name.endsWith(".json"));
-                if(files==null||files.length==0)throw new IOException("No automatic backup on this phone yet");
+                if(files==null||files.length==0)throw new IOException("No recovery backup on this device");
                 Arrays.sort(files,Comparator.comparingLong(File::lastModified).reversed());
                 byte[] bytes=Files.readAllBytes(files[0].toPath());ui.post(()->{if(running)callback.ready(bytes);});
-            }catch(Exception error){notify("Backup: "+error.getMessage());}
+            }catch(Exception error){notify("Recovery export: "+error.getMessage());}
         });
     }
     private String fingerprint(){return new TreeMap<>(versions).toString();}
@@ -1025,7 +1025,7 @@ public final class FirebaseGateway {
     private void preserveBackup()throws Exception{
         JSONObject backup=new JSONObject().put("format","3patti-firestore-v1").put("project",project)
             .put("exportedAt",Instant.now().toString()).put("documents",new JSONArray(rawDocuments.values()));
-        File folder=new File(context.getFilesDir(),"recovery");if(!folder.exists()&&!folder.mkdirs())throw new IOException("This phone could not save the backup");
+        File folder=new File(context.getFilesDir(),"recovery");if(!folder.exists()&&!folder.mkdirs())throw new IOException("Cannot create recovery backup");
         File target=new File(folder,"backup-"+System.currentTimeMillis()+"-"+UUID.randomUUID()+".json");
         byte[] bytes=backup.toString().getBytes(StandardCharsets.UTF_8);BackupArchive.validate(bytes,project);
         atomicSave(new android.util.AtomicFile(target),bytes);
@@ -1063,21 +1063,21 @@ public final class FirebaseGateway {
                 atomicSave(bulkFile(),plan.bytes());
             }
             bulkFile().delete();
-            if(hasPendingBulkOperation())throw new IOException("This phone could not finish the change");
+            if(hasPendingBulkOperation())throw new IOException("Cannot finish local recovery journal");
         }catch(Exception error){
-            throw new PendingDataOperation("Change paused ("+(plan.total-plan.remaining.length())+"/"+plan.total+" done). Finish it in Settings. A backup is saved. "+error.getMessage(),error);
+            throw new PendingDataOperation("Data operation paused ("+(plan.total-plan.remaining.length())+"/"+plan.total+" confirmed). Retry in Settings. Recovery backup is saved. "+error.getMessage(),error);
         }
     }
     public void resumeBulkOperation(){
-        write("The change is finished",token->{
-            if(!hasPendingBulkOperation())throw new IOException("There is nothing to finish");
+        write("Data operation completed",token->{
+            if(!hasPendingBulkOperation())throw new IOException("No interrupted operation");
             if(hasSessionDeletePlan()){
                 byte[] saved;try(FileInputStream in=sessionDeleteFile().openRead()){saved=readAll(in);}
                 runSessionDeletes(SessionDeletePlan.parse(saved,project,bulkOwner()));return;
             }
             byte[] bytes;try(FileInputStream in=bulkFile().openRead()){bytes=readAll(in);}
             BulkWritePlan plan=BulkWritePlan.parse(bytes,project,bulkOwner());
-            load();if(!freshSnapshot)throw new IOException("No connection. Try again in a moment.");
+            load();if(!freshSnapshot)throw new IOException("Live data required");
             plan=plan.reconcile(rawDocuments);atomicSave(bulkFile(),plan.bytes());runBulk(plan,token);
         },null,null,true);
     }
@@ -1087,21 +1087,21 @@ public final class FirebaseGateway {
     }
     /** Explicitly stops further batches; completed remote batches remain in place. */
     public void abandonBulkOperation(){
-        write("Stopped. What was already done stays done.",token->{
+        write("Pending operation stopped. Completed batches remain; use the recovery backup if needed.",token->{
             if(hasSessionDeletePlan()){
                 byte[] saved;try(FileInputStream in=sessionDeleteFile().openRead()){saved=readAll(in);}
                 SessionDeletePlan.parse(saved,project,bulkOwner());sessionDeleteFile().delete();
-                if(hasSessionDeletePlan())throw new IOException("This phone could not stop the deletion");
-                notify("Stopped. A session that was already being deleted will still be deleted.");return;
+                if(hasSessionDeletePlan())throw new IOException("Cannot remove pending deletion plan");
+                notify("Remaining session requests stopped. Any deletion already accepted by the server will still finish.");return;
             }
             byte[] bytes;try(FileInputStream in=bulkFile().openRead()){bytes=readAll(in);}
             BulkWritePlan.parse(bytes,project,bulkOwner());bulkFile().delete();
-            if(hasPendingBulkOperation())throw new IOException("This phone could not stop the change");
+            if(hasPendingBulkOperation())throw new IOException("Cannot remove recovery journal");
         },null,null,true);
     }
     public void clearHistory(String exportedFingerprint){
         write("All rounds and sessions cleared",token->{
-            if(!fingerprint().equals(exportedFingerprint))throw new IOException("The scores changed since your backup. Save a new backup first.");
+            if(!fingerprint().equals(exportedFingerprint))throw new IOException("Table changed since backup. Export a new backup first.");
             Map<String,String> expected=new TreeMap<>(versions);
             JSONArray writes=new JSONArray();
             for(String path:expected.keySet())if(path.startsWith("rounds/")||path.startsWith("sessions/")){
@@ -1114,11 +1114,11 @@ public final class FirebaseGateway {
     }
     public void restoreBackup(byte[] bytes){restoreBackup(bytes,false);}
     public void restoreBackup(byte[] bytes,boolean legacy){
-        write("Backup restored. Nothing you already had was changed.",token->{
+        write("Backup restored; existing records preserved",token->{
             List<JSONObject> documents=BackupArchive.validate(bytes,project);JSONArray writes=new JSONArray();
             // Load live state first; conflicts fail before any mutation.
-            load();if(!freshSnapshot)throw new IOException("No connection. Try again in a moment.");
-            if(legacy)for(String path:rawDocuments.keySet())if(path.startsWith("players/"))throw new IOException("This old backup can only be restored when there are no players yet.");
+            load();if(!freshSnapshot)throw new IOException("Live data required");
+            if(legacy)for(String path:rawDocuments.keySet())if(path.startsWith("players/"))throw new IOException("Legacy import requires an empty player collection");
             Set<String> activeIds=new HashSet<>();for(Map<String,Object> session:cachedSessionRows()){String sid=String.valueOf(session.get("id"));if(ManualSessionGuard.active(sid,session))activeIds.add(sid);}
             List<JSONObject> activeSessionWrites=new ArrayList<>();
             for(JSONObject doc:documents){
@@ -1127,13 +1127,13 @@ public final class FirebaseGateway {
                 if("online".equals(decodeFields(normalized).get("source")))continue;
                 if(rawDocuments.containsKey(path)){
                     if(!BulkWritePlan.sameJson(rawDocuments.get(path).getJSONObject("fields"),normalized))
-                        throw new IOException("The backup differs from the current scores ("+path+"). Nothing was changed.");
+                        throw new IOException("Backup conflicts with existing "+path+". No records changed.");
                     continue;
                 }
                 JSONObject candidate=new JSONObject().put("update",new JSONObject().put("name",documentRoot+"/"+path).put("fields",normalized)).put("currentDocument",new JSONObject().put("exists",false));
                 if(path.startsWith("sessions/")&&ManualSessionGuard.active(path.substring(9),decodeFields(normalized))){activeIds.add(path.substring(9));activeSessionWrites.add(candidate);}else writes.put(candidate);
             }
-            if(activeIds.size()>1)throw new IOException("The backup has another running session. End the current one first. Nothing was changed.");
+            if(activeIds.size()>1)throw new IOException("Restore would create multiple active manual sessions. End extra sessions first. No records changed.");
             // Claim any restored active session before adding points. A concurrent
             // start then fails this first atomic chunk instead of partially importing rounds.
             JSONArray ordered=new JSONArray();for(JSONObject candidate:activeSessionWrites)ordered.put(candidate);for(int i=0;i<writes.length();i++)ordered.put(writes.get(i));
@@ -1171,7 +1171,7 @@ public final class FirebaseGateway {
             if("sessions".equals(collection)&&ManualSessionGuard.active(documentId,fields)){
                 DocumentSnapshot head=Tasks.await(firestore.document("trackerSync/state").get(Source.SERVER),20,TimeUnit.SECONDS);
                 startRevision=head.exists()?TrackerJournalSync.number(head.getData(),"revision"):0L;
-                for(DocumentSnapshot open:Tasks.await(firestore.collection("sessions").whereEqualTo("endTime",null).get(Source.SERVER),20,TimeUnit.SECONDS))if(ManualSessionGuard.active(open.getId(),open.getData()))throw new IOException("A session is already running. Refresh before starting another.");
+                for(DocumentSnapshot open:Tasks.await(firestore.collection("sessions").whereEqualTo("endTime",null).get(Source.SERVER),20,TimeUnit.SECONDS))if(ManualSessionGuard.active(open.getId(),open.getData()))throw new IOException("A manual session is already active. Refresh before starting another.");
             }
             commit(new JSONArray().put(update),false,startRevision);
         },onSaved,onFailed);
@@ -1198,7 +1198,7 @@ public final class FirebaseGateway {
                 try{
                     JSONObject existing=readDocument("rounds",id);
                     if(!sameRound(decodeFields(existing.optJSONObject("fields")),fields))
-                        throw new IOException("This round was already saved with other values. Refresh and check History.");
+                        throw new IOException("Round ID already contains different data. Refresh before retrying.");
                 }catch(Exception verificationFailure){
                     throw failure;
                 }
