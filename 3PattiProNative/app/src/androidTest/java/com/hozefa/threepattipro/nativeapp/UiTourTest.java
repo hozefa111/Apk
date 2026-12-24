@@ -20,7 +20,7 @@ public class UiTourTest {
     private void shot(String name)throws Exception{
         Thread.sleep(650);Bitmap b=InstrumentationRegistry.getInstrumentation().getUiAutomation().takeScreenshot();if(b==null)try(InputStream in=new android.os.ParcelFileDescriptor.AutoCloseInputStream(InstrumentationRegistry.getInstrumentation().getUiAutomation().executeShellCommand("screencap -p"))){b=android.graphics.BitmapFactory.decodeStream(in);}if(b==null){System.out.println("TOUR FAILED no picture "+name);return;}
         File d=new File(InstrumentationRegistry.getInstrumentation().getTargetContext().getFilesDir(),"tour");d.mkdirs();
-        int w=420;Bitmap c=Bitmap.createScaledBitmap(b.copy(Bitmap.Config.ARGB_8888,false),w,b.getHeight()*w/b.getWidth(),true);
+        int w=Math.min(b.getWidth(),name.matches("(round|players|history|settings).*")?840:420);Bitmap c=Bitmap.createScaledBitmap(b.copy(Bitmap.Config.ARGB_8888,false),w,b.getHeight()*w/b.getWidth(),true);
         try(OutputStream o=new FileOutputStream(new File(d,String.format(Locale.US,"%02d-%s.jpg",number++,name)))){c.compress(Bitmap.CompressFormat.JPEG,68,o);}
     }
     private void page(String name,int most)throws Exception{
@@ -52,7 +52,7 @@ public class UiTourTest {
             out.add(FirebaseGateway.map("id","s"+i,"sessionName",i==2?"Diwali family tournament at Zubair's house":"Game Session "+i,"startTime",Instant.ofEpochMilli(now-i*86400000L).toString(),"endTime",Instant.ofEpochMilli(now-i*86400000L+9000000L).toString(),"totalRounds",12,"duration",9000000L,"leaderboard",board,"mvp",FirebaseGateway.map("id","a","name",NAMES[0],"score",900)));}
         return out;
     }
-    private void load(boolean admin){on(a->{((FirebaseGateway)get(a,"api")).stop();set(a,"loggedIn",admin);a.dataUpdated(players(),rounds(),sessions());a.syncState(true);call(a,"render",new Class<?>[]{boolean.class},true);});}
+    private void load(boolean admin){on(a->{((FirebaseGateway)get(a,"api")).stop();a.authChanged(admin);a.dataUpdated(players(),rounds(),sessions());a.syncState(true);call(a,"render",new Class<?>[]{boolean.class},true);});}
     @Test(timeout=900000) public void tour()throws Exception{
         Assume.assumeTrue(BuildConfig.USE_EMULATORS);
         s=ActivityScenario.launch(MainActivity.class);
@@ -71,6 +71,6 @@ public class UiTourTest {
         popup("session",a->call(a,"sessionActions",MAP,sessions().get(2)));popup("session-summary",a->call(a,"showSessionSummary",MAP,sessions().get(2)));popup("session-name",a->call(a,"editSessionDialog",MAP,sessions().get(2)));
         popup("end-session",a->call(a,"endSessionDialog",NONE));popup("start-session",a->call(a,"startSessionDialog",NONE));popup("login",a->call(a,"loginDialog",NONE));popup("logout",a->call(a,"confirmLogout",NONE));
         popup("delete-many",a->call(a,"selectMultipleDeletion",new Class<?>[]{String.class,List.class},"rounds",rounds()));popup("clear-history",a->call(a,"clearHistoryDialog",NONE));
-        on(a->a.syncState(false));tab(0);shot("offline-home");
+        on(a->a.syncState(false));tab(0);shot("offline-home");on(a->a.syncProblem("The daily limit for loading data is used up. The app tries again by itself.",System.currentTimeMillis()+7200000L,true));shot("limit-home");
     }
 }
