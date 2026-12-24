@@ -79,7 +79,8 @@ public class NativeAnalyticsTest {
     @Test public void sessionScopeAndEmptyHistoryDoNotInventStats()throws Exception{
         Assume.assumeTrue(BuildConfig.USE_EMULATORS);
         try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
-            awaitText("Table Status");scenario.onActivity(a->seed(a,false));onView(withText("Round scope · All sessions")).perform(scrollTo(),click());onData(equalTo("Previous completed session")).inRoot(isDialog()).perform(click());settle();
+            awaitText("Table Status");scenario.onActivity(a->seed(a,false));awaitText("Round scope · All sessions"); // Calculated on a worker.
+            onView(withText("Round scope · All sessions")).perform(scrollTo(),click());onData(equalTo("Previous completed session")).inRoot(isDialog()).perform(click());settle();
             onView(withText("Round scope · Previous completed session")).perform(scrollTo()).check(matches(isDisplayed()));awaitText("15");
             scenario.onActivity(a->seed(a,true));awaitText("No rounds in this scope");capture("35-analytics-empty");
             onView(withText(startsWith("View · "))).perform(scrollTo(),click());onData(equalTo("Auto insights")).inRoot(isDialog()).perform(click());onView(withText("No rounds in this scope")).perform(scrollTo()).check(matches(isDisplayed()));
