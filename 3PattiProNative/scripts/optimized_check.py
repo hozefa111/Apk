@@ -73,5 +73,9 @@ for tab in ("Ranks", "History", "Players", "Home"):
 tap(wait(r"^Play Online Kali Ki Tidi$"))
 wait(r"Join your table", 90)
 assert adb("shell", "pidof", PKG).strip(), "Optimized app is not running"
-assert "FATAL EXCEPTION" not in adb("logcat", "-d", "-s", "AndroidRuntime:E", check=False)
+crashes = adb("logcat", "-d", "-s", "AndroidRuntime:E", check=False)
+if "FATAL EXCEPTION" in crashes:
+    # Emulator system apps can crash too; name the process, and fail only for ours.
+    print("CRASH LOG\n" + crashes[-6000:], flush=True)
+assert not re.search(r"Process: " + re.escape(PKG) + r"\b", crashes), "The optimized app crashed"
 print("PASS: optimized build syncs, signs in, saves a session and opens the online table")
