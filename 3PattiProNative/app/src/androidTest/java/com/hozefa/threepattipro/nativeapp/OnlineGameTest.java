@@ -119,7 +119,19 @@ public class OnlineGameTest {
    }
   }
  }
- @Test public void invitationPrefillsRoomCodeInBundledTable()throws Exception{needsWebView();Intent intent=new Intent(InstrumentationRegistry.getInstrumentation().getTargetContext(),OnlineGameActivity.class).putExtra("roomCode","ABCDEFGH");try(ActivityScenario<OnlineGameActivity>s=ActivityScenario.launch(intent)){try{long until=System.currentTimeMillis()+45000;boolean loaded=false;while(System.currentTimeMillis()<until){if("\"ABCDEFGH\"".equals(js(s,"(function(){var input=document.querySelector('#join input[name=code]');return input?input.value:null;})()"))){loaded=true;break;}Thread.sleep(300);}assertTrue("Invite retained",loaded);}finally{quiesceAndFinish();}}}
+ @Test public void invitationPrefillsRoomCodeInBundledTable()throws Exception{
+  needsWebView();android.content.Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+  // Not ActivityScenario: it waits for an idle window, and this page animates for as long as it is visible.
+  context.startActivity(new Intent(context,OnlineGameActivity.class).putExtra("roomCode","ABCDEFGH").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+  try{
+   long until=System.currentTimeMillis()+45000;String code="";
+   while(System.currentTimeMillis()<until&&!"\"ABCDEFGH\"".equals(code)){
+    try{code=js(null,"(function(){var input=document.querySelector('#join input[name=code]');return input?input.value:null;})()");}catch(AssertionError starting){code="";}
+    Thread.sleep(300);
+   }
+   assertEquals("Invite retained","\"ABCDEFGH\"",code);
+  }finally{quiesceAndFinish();}
+ }
  @Test public void nativeAndEmbeddedAuthRestoreExactlyTheSameIdentity()throws Exception{
   org.junit.Assume.assumeTrue("Full online emulator required", "true".equals(InstrumentationRegistry.getArguments().getString("kaliOnlineBackend")));
   try(ActivityScenario<OnlineGameActivity> scenario=ActivityScenario.launch(OnlineGameActivity.class)){
