@@ -1510,7 +1510,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
                 String pid=id(player);
                 if(!playing.contains(pid))continue;
                 int delta=preview.getOrDefault(pid,0);
-                String role=pid.equals(hukum)?"  ·  Hukum":partners.contains(pid)?"  ·  Partner":"";
+                String role=pid.equals(hukum)?" (Hukum)":partners.contains(pid)?" (Partner)":"";
                 line(card,str(player,"name")+role,delta==0?"0":(delta>0?"+":"")+delta,
                         delta>0?GREEN:delta<0?RED:MUTED);
             }
