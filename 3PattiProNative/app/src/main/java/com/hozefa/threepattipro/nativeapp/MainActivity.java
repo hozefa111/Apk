@@ -109,7 +109,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
     private final Map<String,TextView> roundHukumButtons=new LinkedHashMap<>();
     private final Map<String,TextView> roundPartnerButtons=new LinkedHashMap<>();
     private LinearLayout roundHukumSection,roundPartnerSection,roundResultSection,roundPreviewSection;
-    private TextView roundBidView,roundWinView,roundLoseView,roundSaveView,roundHintView;
+    private TextView roundBidView,roundWinView,roundLoseView,roundSaveView,roundHintView,roundSaveNote;
     private boolean roundSaving=false;
     private final DateTimeFormatter dateFormat=DateTimeFormatter.ofPattern("dd MMM, hh:mm a").withZone(ZoneId.systemDefault());
 
@@ -781,7 +781,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         gap(content,14);TextView delete=button(label,false,action);delete.setTextColor(RED);content.addView(delete);gap(content,8);
     }
     private void playersPage() {
-        title(content,"Players","Active and benched members of your table");
+        title(content,"Players",loggedIn?"Tap a player for options":"Tap a player to see the profile");
         if(loggedIn){
             content.addView(button("＋  Add a Player",true,this::addPlayerDialog));gap(content,18);
         }
@@ -805,20 +805,17 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
             top.addView(avatar,lp(48,48));
             LinearLayout names=column();pad(names,12,0,5,0);
             names.addView(text(name,16,WHITE,true));gap(names,5);
-            names.addView(text(active?"● Active player":"● Benched",12,active?GREEN:MUTED,false));
+            names.addView(text(active?"● Active":"● Benched",12,active?GREEN:MUTED,false));
             top.addView(names,new LinearLayout.LayoutParams(0,-2,1));
             int score=scoreOf(id,rounds);
-            TextView points=text((score>=0?"+":"")+score,17,score>=0?GREEN:RED,true);
+            TextView points=text(ScoreboardModel.points(score),17,score>0?GREEN:score<0?RED:MUTED,true);
             points.setTag(new MotionEngine.Anchor("player-score:"+id,score,true));top.addView(points);
+            TextView open=text("›",20,MUTED,false);pad(open,10,0,0,2);open.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);top.addView(open);
             card.addView(top);
             card.setClickable(true);
             card.setFocusable(true);
             card.setOnClickListener(v->playerActions(p));
-            if(loggedIn) {
-                gap(card,9);
-                card.addView(text("Tap for player options  ›",12,GOLD,false));
-            }
-            content.addView(card);gap(content,12);
+            content.addView(card);gap(content,10);
         }
         if(loggedIn)deleteMany("Delete Multiple Players",()->selectMultipleDeletion("players",players));
     }
@@ -961,7 +958,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         LinearLayout stats=panel();
         int rankIndex=rankedFor(filtered).indexOf(target);
         line(stats,"Rank",rankIndex<0?"—":"#"+(rankIndex+1),GOLD);
-        line(stats,"Total Score",(totalScore>=0?"+":"")+totalScore,totalScore>=0?GREEN:RED).setTag(new MotionEngine.Anchor("profile-score:"+pid+":"+rankFilter+":"+customStart+":"+customEnd,totalScore,true));
+        line(stats,"Total Score",ScoreboardModel.points(totalScore),totalScore>0?GREEN:totalScore<0?RED:MUTED).setTag(new MotionEngine.Anchor("profile-score:"+pid+":"+rankFilter+":"+customStart+":"+customEnd,totalScore,true));
         line(stats,"Rounds",String.valueOf(individual.size()),WHITE);
         line(stats,"Win Rate",individual.isEmpty()?"0%":Math.round(100.0*wins/individual.size())+"%",GOLD);
         line(stats,"Wins / Losses",wins+"W / "+losses+"L",WHITE);
@@ -975,7 +972,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         label(content,"BEST & WORST ROUND");
         if(best!=null) {
             final Map<String,Object> bestR=best;
-            content.addView(button("Best round  "+(max>=0?"+":"")+max+"  ›",false,()->roundDetails(bestR)));
+            content.addView(button("Best round  "+ScoreboardModel.points(max)+"  ›",false,()->roundDetails(bestR)));
             gap(content,8);
             final Map<String,Object> worstR=worst;
             content.addView(button("Worst round  "+(min>0?"+":"")+min+"  ›",false,()->roundDetails(worstR)));
@@ -1070,7 +1067,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         r.addView(middle,new LinearLayout.LayoutParams(0,-2,1));
         int score=scoreOf(id(p),source);
         String context=rankFilter+":"+customStart+":"+customEnd;
-        TextView points=text((score>=0?"+":"")+score,19,score>=0?GREEN:RED,true);
+        TextView points=text(ScoreboardModel.points(score),19,score>0?GREEN:score<0?RED:MUTED,true);
         points.setTag(new MotionEngine.Anchor("rank-score:"+context+":"+id(p),score,true));r.addView(points);
         card.setTag(new MotionEngine.Anchor("rank:"+context+":"+id(p)));
         if(position==0&&scoreMotion!=null&&!previousLeader.isEmpty()&&!previousLeader.equals(id(p)))motion.leader(card);
@@ -1449,13 +1446,19 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         content.addView(roundHintView);gap(content,14);
         roundSaveView=button("✓  Save this round",true,this::saveRound);
         content.addView(roundSaveView);gap(content,12);
-        content.addView(text("You can check everything once more before it is saved.",11,MUTED,false));
+        roundSaveNote=text("You can check everything once more before it is saved.",11,MUTED,false);content.addView(roundSaveNote);
         updateRoundForm();
     }
     private LinearLayout.LayoutParams spacedRow(int spacing){
         LinearLayout.LayoutParams params=lp(-1,48);
         params.bottomMargin=dp(spacing);
         return params;
+    }
+    /** One name in a two-column list: the icon keeps its place, so long names wrap beside it. */
+    private void updateRoundChoice(TextView view,String name,boolean selected,boolean gold){
+        updateRoundChip(view,name,selected,gold);
+        view.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);view.setPaddingRelative(dp(12),dp(8),dp(8),dp(8));
+        leadingIcon(view,selected?gold?R.drawable.ic_crown:R.drawable.ic_check:R.drawable.ic_ring,18,selected?gold?GOLD:GREEN:MUTED);
     }
     private void updateRoundChip(TextView view,String label,boolean selected,boolean gold){
         if(view==null)return;
@@ -1473,7 +1476,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         for(Map.Entry<String,TextView> item:roundPlayingButtons.entrySet()){
             String pid=item.getKey();
             item.getValue().setContentDescription("Playing "+nameOf(pid));
-            updateRoundChip(item.getValue(),(playing.contains(pid)?"✓   ":"○   ")+nameOf(pid),
+            updateRoundChoice(item.getValue(),nameOf(pid),
                     playing.contains(pid),false);
         }
         boolean enough=playing!=null && playing.size()>=3;
@@ -1486,19 +1489,19 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
             String pid=item.getKey();
             TextView control=item.getValue();control.setContentDescription("Hukum "+nameOf(pid));
             control.setVisibility(playing.contains(pid)?View.VISIBLE:View.GONE);
-            updateRoundChip(control,(pid.equals(hukum)?"♛   ":"○   ")+nameOf(pid),
+            updateRoundChoice(control,nameOf(pid),
                     pid.equals(hukum),true);
         }
         for(Map.Entry<String,TextView> item:roundPartnerButtons.entrySet()){
             String pid=item.getKey();
             TextView control=item.getValue();control.setContentDescription("Partner "+nameOf(pid));
             control.setVisibility(hasHukum&&playing.contains(pid)&&!pid.equals(hukum)?View.VISIBLE:View.GONE);
-            updateRoundChip(control,(partners.contains(pid)?"✓   ":"○   ")+nameOf(pid),
+            updateRoundChoice(control,nameOf(pid),
                     partners.contains(pid),false);
         }
         updateRoundChip(roundWinView,"✓   Hukum Win","win".equals(outcome),false);
         updateRoundChip(roundLoseView,"✕   Hukum Lose","loss".equals(outcome),false);
-        roundPreviewSection.removeViews(1,Math.max(0,roundPreviewSection.getChildCount()-1));
+        roundPreviewSection.removeViews(2,Math.max(0,roundPreviewSection.getChildCount()-2));
         boolean ready=validRound();
         motion.show(roundPreviewSection,ready);
         if(ready){
@@ -1508,18 +1511,18 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
                 String pid=id(player);
                 if(!playing.contains(pid))continue;
                 int delta=preview.getOrDefault(pid,0);
-                String role=pid.equals(hukum)?"♛ ":partners.contains(pid)?"◈ ":"○ ";
-                line(card,role+str(player,"name"),delta==0?"0":(delta>0?"+":"")+delta,
+                String role=pid.equals(hukum)?"  ·  Hukum":partners.contains(pid)?"  ·  Partner":"";
+                line(card,str(player,"name")+role,delta==0?"0":(delta>0?"+":"")+delta,
                         delta>0?GREEN:delta<0?RED:MUTED);
             }
-            roundPreviewSection.addView(card);
+            roundPreviewSection.addView(card);gap(roundPreviewSection,12);
         }
         String hint=!enough?"Select at least 3 players.":!hasHukum?"Choose Hukum to continue.":
                 partners.isEmpty()?"Choose at least one partner.":
                 playing.size()-partners.size()-1<1?"At least one non-partner must be playing.":
                 outcome==null?"Select Hukum Win or Lose.":"Check the scores, then save.";
         roundHintView.setText(roundSaving?"Saving the round…":pendingRoundId!=null?"This round may not be saved yet. Tap Save to try the same round again.":hint);
-        roundSaveView.setVisibility(ready?View.VISIBLE:View.GONE);
+        roundSaveView.setVisibility(ready?View.VISIBLE:View.GONE);roundSaveNote.setVisibility(ready?View.VISIBLE:View.GONE);
         roundSaveView.setEnabled(ready&&liveConnected&&!roundSaving&&!busy);
         roundSaveView.setAlpha(roundSaving||busy?0.55f:1f);
         roundSaveView.setText(roundSaving?"Saving…":"✓  Save this round");
@@ -1820,7 +1823,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
             place++;
             String name=str(record,"name");
             line(leaderboard,"#"+place+"  "+name,
-                    (points>=0?"+":"")+points,points>0?GREEN:points<0?RED:MUTED);
+                    ScoreboardModel.points(points),points>0?GREEN:points<0?RED:MUTED);
         }
         if(place==0)leaderboard.addView(text("No rounds recorded",14,MUTED,false));
         display.addView(leaderboard);
@@ -2152,6 +2155,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         }).start();
     }
     private boolean shownPendingBulk;
+    private static String firstUpper(String word){return word.isEmpty()?word:Character.toUpperCase(word.charAt(0))+word.substring(1);}
     private void settingsPage(){
         shownPendingBulk=api!=null&&api.hasPendingBulkOperation();
         title(content,"Settings","Your preferences and backups");
@@ -2159,15 +2163,15 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         AppUpdate ready=availableUpdate();content.addView(button(ready==null?"Check for updates":"⬇  Update available · v"+ready.version,ready!=null,()->checkForUpdate(true)));gap(content,14);
         content.addView(button(loggedIn?"Log out":"Admin login",false,loggedIn?this::confirmLogout:this::loginDialog));gap(content,14);
         android.widget.Switch compact=new android.widget.Switch(this);compact.setText("Compact round history");compact.setTextColor(WHITE);compact.setMinHeight(dp(56));compact.setChecked(settings.getBoolean("compact",false));compact.setOnCheckedChangeListener((v,b)->settings.edit().putBoolean("compact",b).apply());content.addView(compact);
-        content.addView(button("Appearance · "+settings.getString("appearance","gold"),false,()->new MotionDialogBuilder(this,motion).setTitle("Appearance").setItems(new String[]{"Gold","Emerald","Midnight"},(d,w)->{int previous=BG;settings.edit().putString("appearance",new String[]{"gold","emerald","midnight"}[w]).apply();applyAppearance();buildShell();motion.theme(root,previous,BG);}).show()));gap(content,12);
+        content.addView(button("Appearance · "+firstUpper(settings.getString("appearance","gold")),false,()->new MotionDialogBuilder(this,motion).setTitle("Appearance").setItems(new String[]{"Gold","Emerald","Midnight"},(d,w)->{int previous=BG;settings.edit().putString("appearance",new String[]{"gold","emerald","midnight"}[w]).apply();applyAppearance();buildShell();motion.theme(root,previous,BG);}).show()));gap(content,12);
         String motionLabel=settings.getString("motion","full");
-        content.addView(button("Animations · "+motionLabel,false,()->new MotionDialogBuilder(this,motion).setTitle("Animations")
+        content.addView(button("Animations · "+firstUpper(motionLabel),false,()->new MotionDialogBuilder(this,motion).setTitle("Animations")
             .setSingleChoiceItems(new String[]{"Full","Reduced","Off"},"reduced".equals(motionLabel)?1:"off".equals(motionLabel)?2:0,(d,w)->{
                 settings.edit().putString("motion",new String[]{"full","reduced","off"}[w]).apply();motion.cancelAll();d.dismiss();render(false);
             }).setNegativeButton("Cancel",null).show()));gap(content,8);
-        content.addView(text("Follows Android animation settings. Reduced uses gentle fades; Off keeps changes immediate.",12,MUTED,false));gap(content,12);
+        content.addView(text("Reduced uses gentle fades. If animations are off on your phone, they are off here too.",12,MUTED,false));gap(content,12);
         for(String key:new String[]{"haptics","keep_awake"}){
-            android.widget.Switch toggle=new android.widget.Switch(this);toggle.setText(key.equals("haptics")?"Haptic feedback":"Keep screen awake during sessions");toggle.setTextColor(WHITE);toggle.setMinHeight(dp(56));toggle.setChecked(settings.getBoolean(key,false));toggle.setOnCheckedChangeListener((view,value)->settings.edit().putBoolean(key,value).apply());content.addView(toggle);
+            android.widget.Switch toggle=new android.widget.Switch(this);toggle.setText(key.equals("haptics")?"Vibrate on tap":"Keep screen awake during sessions");toggle.setTextColor(WHITE);toggle.setMinHeight(dp(56));toggle.setChecked(settings.getBoolean(key,false));toggle.setOnCheckedChangeListener((view,value)->settings.edit().putBoolean(key,value).apply());content.addView(toggle);
         }
         content.addView(button("Share Studio",false,()->{tab=8;render(true);}));gap(content,12);
         label(content,"BACKUP & DATA");

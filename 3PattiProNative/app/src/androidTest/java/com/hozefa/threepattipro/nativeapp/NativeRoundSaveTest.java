@@ -60,7 +60,7 @@ public class NativeRoundSaveTest {
         onView(withText("Round saved successfully")).inRoot(isDialog()).check(matches(isDisplayed()));
         s.onActivity(a->{assertEquals(2,field(a,"tab"));assertEquals(new LinkedHashSet<>(Arrays.asList("a","b","c")),field(a,"playing"));assertEquals(155,field(a,"bid"));assertNull(field(a,"hukum"));assertNull(field(a,"outcome"));assertTrue(((Set<?>)field(a,"partners")).isEmpty());assertNull(field(a,"pendingRoundJson"));assertNull(field(a,"pendingRoundKey"));});
         onView(withText("Not Now")).inRoot(isDialog()).perform(click());onView(withText("New Round")).check(matches(isDisplayed()));
-        onView(withContentDescription("Playing Round save extra")).check(matches(withText("○   Round save extra")));
+        onView(withContentDescription("Playing Round save extra")).check(matches(org.hamcrest.Matchers.allOf(withText("Round save extra"),org.hamcrest.Matchers.not(isSelected()))));
     }
     @Test public void manualSaveRetainsPlayersResetsFieldsAndAcceptsNextRound()throws Exception{
         try(ActivityScenario<MainActivity> s=ActivityScenario.launch(MainActivity.class)){

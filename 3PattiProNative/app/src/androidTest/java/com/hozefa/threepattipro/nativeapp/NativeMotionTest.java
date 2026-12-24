@@ -111,10 +111,10 @@ public class NativeMotionTest {
     @Test public void motionPreferencePersistsThroughActivityRecreation()throws Exception {
         try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
             waitFor("Table Status");NativeTestUi.awaitMotionIdle(scenario);onView(withContentDescription("More options")).perform(click());onView(withText("Settings")).inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog()).perform(click());Thread.sleep(800);
-            onView(withText("Animations · full")).perform(scrollTo(),click());onView(withText("Reduced")).perform(click());
+            onView(withText("Animations · Full")).perform(scrollTo(),click());onView(withText("Reduced")).perform(click());
             scenario.onActivity(a->assertEquals(MotionPolicy.Mode.REDUCED,a.motionEngine().mode()));
-            onView(withText("Animations · reduced")).perform(scrollTo(),click());onView(withText("Off")).perform(click());
-            scenario.recreate();onView(withText("Animations · off")).perform(scrollTo()).check(matches(isDisplayed()));capture("13-motion-settings-off");
+            onView(withText("Animations · Reduced")).perform(scrollTo(),click());onView(withText("Off")).perform(click());
+            scenario.recreate();onView(withText("Animations · Off")).perform(scrollTo()).check(matches(isDisplayed()));capture("13-motion-settings-off");
             scenario.onActivity(a->{assertEquals(MotionPolicy.Mode.OFF,a.motionEngine().mode());assertEquals(0,a.motionEngine().activeCount());assertEquals(0,a.motionEngine().pendingCount());});
         }
     }
