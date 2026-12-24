@@ -1315,11 +1315,15 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
             TextView amount=text(String.valueOf(edit.bid),22,GOLD,true);amount.setGravity(Gravity.CENTER);bids.addView(amount,new LinearLayout.LayoutParams(0,-2,1));
             bids.addView(button("+ 5",false,()->{edit.changeBid(5);draw[0].run();}),new LinearLayout.LayoutParams(0,-2,1));body.addView(bids);
             DialogUi.heading(body,"HUKUM");
-            for(String pid:edit.players){TextView pick=chip(roundName(round,pid),pid.equals(edit.hukum),true,()->{edit.chooseHukum(pid);draw[0].run();});pick.setContentDescription("Edit Hukum "+roundName(round,pid));body.addView(pick,spacedRow(6));}
+            PairGrid heads=new PairGrid(this),partnersGrid=new PairGrid(this),results=new PairGrid(this);
+            for(String pid:edit.players){boolean on=pid.equals(edit.hukum);TextView pick=chip(roundName(round,pid),on,true,()->{edit.chooseHukum(pid);draw[0].run();});updateRoundChoice(pick,roundName(round,pid),on,true);pick.setContentDescription("Edit Hukum "+roundName(round,pid));heads.addView(pick);}
+            body.addView(heads,lp(-1,-2));
             DialogUi.heading(body,"PARTNERS");
-            for(String pid:edit.players)if(!pid.equals(edit.hukum)){TextView pick=chip(roundName(round,pid),edit.partners.contains(pid),false,()->{edit.togglePartner(pid);draw[0].run();});pick.setContentDescription("Edit Partner "+roundName(round,pid));body.addView(pick,spacedRow(6));}
+            for(String pid:edit.players)if(!pid.equals(edit.hukum)){boolean on=edit.partners.contains(pid);TextView pick=chip(roundName(round,pid),on,false,()->{edit.togglePartner(pid);draw[0].run();});updateRoundChoice(pick,roundName(round,pid),on,false);pick.setContentDescription("Edit Partner "+roundName(round,pid));partnersGrid.addView(pick);}
+            body.addView(partnersGrid,lp(-1,-2));
             DialogUi.heading(body,"RESULT");
-            for(String result:new String[]{"win","loss"})body.addView(chip("win".equals(result)?"Hukum Win":"Hukum Lose",result.equals(edit.result),false,()->{edit.result=result;draw[0].run();}),spacedRow(6));
+            for(String result:new String[]{"win","loss"})results.addView(chip("win".equals(result)?"Hukum Win":"Hukum Lose",result.equals(edit.result),false,()->{edit.result=result;draw[0].run();}));
+            body.addView(results,lp(-1,-2));
             Map<String,Integer> scores=edit.scores();
             if(scores==null)body.addView(text("Choose at least one partner and leave at least one opponent.",13,RED,false));
             else{DialogUi.heading(body,"POINTS · SAVED → NEW");for(String pid:edit.players)line(body,roundName(round,pid),ScoreboardModel.points(edit.before(pid))+" → "+ScoreboardModel.points(scores.get(pid)),scores.get(pid)==edit.before(pid)?MUTED:GOLD);}
@@ -1350,7 +1354,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         gap(content,18);
 
         label(content,"01  •  Who's playing");
-        LinearLayout participants=panel();PairGrid participantGrid=new PairGrid(this);participants.addView(participantGrid,lp(-1,-2));
+        PairGrid participantGrid=new PairGrid(this);
         for(Map<String,Object> player:active){
             final String pid=id(player);
             TextView pick=chip(str(player,"name"),playing.contains(pid),false,()->{
@@ -1365,34 +1369,34 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
             participantGrid.addView(pick);
             roundPlayingButtons.put(pid,pick);
         }
-        content.addView(participants);gap(content,18);
+        content.addView(participantGrid,lp(-1,-2));gap(content,20);
 
-        label(content,"02  •  Bid amount");
-        LinearLayout bidding=panel();
+        label(content,"02  •  Bid (155 – 250)");
+        LinearLayout bidding=panel();pad(bidding,17,9,9,9);
         roundBidView=text("",27,GOLD,true);
-        roundBidView.setClickable(true);
-        roundBidView.setFocusable(true);
+        roundBidView.setClickable(true);roundBidView.setFocusable(true);roundBidView.setMinHeight(dp(50));roundBidView.setGravity(Gravity.CENTER_VERTICAL);
         roundBidView.setContentDescription("Choose bid amount");
         roundBidView.setOnClickListener(v->chooseBid());
-        bidding.addView(roundBidView);
-        gap(bidding,14);
-        LinearLayout stepper=row();
-        stepper.addView(button("− 5",false,()->{
+        TextView less=button("− 5",false,()->{
             if(roundSaving||busy||pendingRoundId!=null)return;
             bid=Math.max(155,bid-5);updateRoundForm();
-        }),new LinearLayout.LayoutParams(0,dp(50),1));
-        TextView label=text("155 – 250",13,MUTED,false);
-        label.setGravity(Gravity.CENTER);
-        stepper.addView(label,new LinearLayout.LayoutParams(0,dp(50),1));
-        stepper.addView(button("+ 5",false,()->{
+        }),more=button("+ 5",false,()->{
             if(roundSaving||busy||pendingRoundId!=null)return;
             bid=Math.min(250,bid+5);updateRoundForm();
-        }),new LinearLayout.LayoutParams(0,dp(50),1));
-        bidding.addView(stepper);content.addView(bidding);gap(content,18);
+        });
+        less.setPadding(0,0,0,0);more.setPadding(0,0,0,0);
+        LinearLayout stepper=row();
+        // One line on normal screens; very large text or a narrow phone gets the buttons below.
+        boolean oneLine=getResources().getConfiguration().fontScale<=1.15f&&getResources().getConfiguration().screenWidthDp>=350;
+        LinearLayout.LayoutParams first=oneLine?lp(68,50):new LinearLayout.LayoutParams(0,dp(50),1),second=oneLine?lp(68,50):new LinearLayout.LayoutParams(0,dp(50),1);
+        second.leftMargin=dp(8);
+        if(oneLine)stepper.addView(roundBidView,new LinearLayout.LayoutParams(0,-2,1));else{bidding.addView(roundBidView);gap(bidding,6);}
+        stepper.addView(less,first);stepper.addView(more,second);
+        bidding.addView(stepper);content.addView(bidding);gap(content,20);
 
         roundHukumSection=column();
         label(roundHukumSection,"03  •  Choose Hukum");
-        LinearLayout hukumBox=panel();PairGrid hukumGrid=new PairGrid(this);hukumBox.addView(hukumGrid,lp(-1,-2));
+        PairGrid hukumGrid=new PairGrid(this);
         for(Map<String,Object> player:active){
             String pid=id(player);
             TextView pick=chip(str(player,"name"),false,true,()->{
@@ -1402,12 +1406,12 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
             hukumGrid.addView(pick);
             roundHukumButtons.put(pid,pick);
         }
-        roundHukumSection.addView(hukumBox);gap(roundHukumSection,18);
+        roundHukumSection.addView(hukumGrid,lp(-1,-2));gap(roundHukumSection,20);
         content.addView(roundHukumSection);
 
         roundPartnerSection=column();
         label(roundPartnerSection,"04  •  Choose Partner(s)");
-        LinearLayout partnerBox=panel();PairGrid partnerGrid=new PairGrid(this);partnerBox.addView(partnerGrid,lp(-1,-2));
+        PairGrid partnerGrid=new PairGrid(this);
         for(Map<String,Object> player:active){
             String pid=id(player);
             TextView pick=chip(str(player,"name"),false,false,()->{
@@ -1418,7 +1422,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
             partnerGrid.addView(pick);
             roundPartnerButtons.put(pid,pick);
         }
-        roundPartnerSection.addView(partnerBox);gap(roundPartnerSection,18);
+        roundPartnerSection.addView(partnerGrid,lp(-1,-2));gap(roundPartnerSection,20);
         content.addView(roundPartnerSection);
 
         roundResultSection=column();
@@ -1448,11 +1452,6 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         content.addView(roundSaveView);gap(content,12);
         roundSaveNote=text("You can check everything once more before it is saved.",11,MUTED,false);content.addView(roundSaveNote);
         updateRoundForm();
-    }
-    private LinearLayout.LayoutParams spacedRow(int spacing){
-        LinearLayout.LayoutParams params=lp(-1,48);
-        params.bottomMargin=dp(spacing);
-        return params;
     }
     /** One name in a two-column list: the icon keeps its place, so long names wrap beside it. */
     private void updateRoundChoice(TextView view,String name,boolean selected,boolean gold){
