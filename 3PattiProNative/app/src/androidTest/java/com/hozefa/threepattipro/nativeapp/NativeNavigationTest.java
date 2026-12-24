@@ -50,7 +50,7 @@ public class NativeNavigationTest {
             onView(withText("Data sync details")).perform(scrollTo(),click());
             onView(withText(org.hamcrest.Matchers.containsString("Configured batch:"))).check(matches(isDisplayed()));
             onView(withText("Close")).check(matches(isCompletelyDisplayed())).perform(click());
-            scenario.recreate();onView(withContentDescription("More options")).check(matches(isDisplayed()));
+            scenario.recreate();NativeTestUi.awaitStableLayout(scenario);onView(withContentDescription("More options")).check(matches(isDisplayed()));
         }
     }
     @Test public void fullRoundFormSaveAndSharePreview()throws Exception{
@@ -59,7 +59,7 @@ public class NativeNavigationTest {
             waitFor("Table Status");
             try{onView(withText("LOGIN")).perform(click());onView(withHint("Admin email")).perform(typeText("tester@example.test"));onView(withHint("Password")).perform(typeText("test-password-123"),androidx.test.espresso.action.ViewActions.closeSoftKeyboard());onView(withText("Login")).perform(click());waitFor("ADMIN");}catch(androidx.test.espresso.NoMatchingViewException signedIn){}
             waitFor("ADMIN");NativeTestUi.awaitMotionIdle(scenario);
-            onView(withContentDescription("Round")).perform(click());waitFor("New Hukum Round");capture("07-round-form");
+            onView(withContentDescription("Round")).perform(click());waitFor("New Hukum Round");NativeTestUi.awaitStableLayout(scenario);capture("07-round-form");
             onView(withContentDescription("Hukum Player a")).perform(scrollTo(),click());
             onView(withContentDescription("Partner Player b")).perform(scrollTo(),click());
             onView(withText("✕   Hukum Lose")).perform(scrollTo(),click()).check((view,error)->{if(error!=null)throw error;org.junit.Assert.assertEquals("Loss selection must retain its red result feedback",0xFFE74C3C,((android.widget.TextView)view).getCurrentTextColor());});
@@ -153,7 +153,7 @@ public class NativeNavigationTest {
                 onView(org.hamcrest.Matchers.allOf(withText("Players"),withParent(withContentDescription("Players")))).check((view,error)->{if(error!=null)throw error;android.widget.TextView label=(android.widget.TextView)view;org.junit.Assert.assertEquals("Navigation label must not break inside its word",1,label.getLineCount());org.junit.Assert.assertEquals("Navigation label must remain complete",label.length(),label.getLayout().getLineEnd(0));});
                 NativeTestUi.awaitMotionIdle(scenario);onView(withContentDescription("More options")).perform(click());onView(withText("Settings")).inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog()).perform(click());
                 onView(withText("Compact round history")).perform(scrollTo()).check(matches(isDisplayed()));capture("11-settings-large-text");
-                scenario.recreate();onView(withContentDescription("More options")).check(matches(isDisplayed()));
+                scenario.recreate();NativeTestUi.awaitStableLayout(scenario);onView(withContentDescription("More options")).check(matches(isDisplayed()));
                 onView(withText("Export JSON backup")).perform(scrollTo()).check(matches(isDisplayed()));
             }
         }finally{shell("null".equals(original)?"settings delete system font_scale":"settings put system font_scale "+original);}
