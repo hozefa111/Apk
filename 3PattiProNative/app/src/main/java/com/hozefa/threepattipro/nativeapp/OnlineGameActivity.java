@@ -23,12 +23,19 @@ public final class OnlineGameActivity extends Activity {
  private static final String PAGE=ORIGIN+"/assets/kali/index.html";
  private final OkHttpClient http=new OkHttpClient.Builder().callTimeout(25,TimeUnit.SECONDS).build();
  // The sign-in code is requested while the page is still loading, instead of after it.
- private boolean pageReady,exchanging;private String pendingExchange;private long exchangeAt;
+ private boolean pageReady,exchanging,signedIn,visible,pageGone;private String pendingExchange;private long exchangeAt,openedAt;
+ private static final long[] RETRY_MS={3000,6000,12000,24000,30000};private int signInFailures;
+ private final Runnable retrySignIn=this::exchange;
+ // The page knows when it needs the screen: a phone that falls asleep drops its seat.
+ private final Runnable keepAwake=new Runnable(){@Override public void run(){
+  if(web==null||!visible)return;web.evaluateJavascript("!!(window.kaliKeepAwake&&window.kaliKeepAwake())",wanted->{if(web!=null)web.setKeepScreenOn("true".equals(wanted));});ui.postDelayed(this,3000);
+ }};
  @Override public void onCreate(Bundle saved){super.onCreate(saved);
   LinearLayout layout=new LinearLayout(this);layout.setOrientation(LinearLayout.VERTICAL);layout.setBackgroundColor(Color.rgb(8,20,15));
   back=new Button(this);back.setText("‹  3 Patti PRO");back.setOnClickListener(v->handleTableBack());layout.addView(back);
   if(android.os.Build.VERSION.SDK_INT>=33){systemBack=this::handleTableBack;getOnBackInvokedDispatcher().registerOnBackInvokedCallback(0,systemBack);}
   status=new TextView(this);status.setTextColor(Color.WHITE);status.setPadding(20,8,20,8);status.setText("Connecting securely…");layout.addView(status);
+  openedAt=android.os.SystemClock.elapsedRealtime();
   try{web=new WebView(this);}
   catch(RuntimeException missing){
    // Android removes WebView for a moment while it updates; without this the whole app closed.
@@ -60,6 +67,17 @@ if(u.getPath()==null||!u.getPath().startsWith("/assets/kali/")){if("1".equals(u.
     if(pendingExchange!=null&&android.os.SystemClock.elapsedRealtime()-exchangeAt<20000)deliverExchange();
     else{pendingExchange=null;exchange();}
    }
+   // Android may stop the page to free memory. Unhandled, that closes the whole app.
+   @Override public boolean onRenderProcessGone(WebView view,RenderProcessGoneDetail detail){
+    if(view!=web)return true;
+    ui.removeCallbacksAndMessages(null);((android.view.ViewGroup)view.getParent()).removeView(view);view.destroy();web=null;pageReady=false;
+    if(isFinishing()||isDestroyed())return true;
+    back.setVisibility(android.view.View.VISIBLE);status.setVisibility(android.view.View.VISIBLE);
+    // Twice in a row right after opening: stop here instead of reopening for ever.
+    if(android.os.SystemClock.elapsedRealtime()-openedAt<5000)status.setText("The online table stopped. Go back and open it again. Your seat is saved.");
+    else{pageGone=true;status.setText("Opening your table again…");if(visible)recreate();}
+    return true;
+   }
    @Override public void onReceivedError(WebView view,WebResourceRequest request,WebResourceError error){if(request.isForMainFrame())status.setText("Unable to load online table. Go back and retry.");}
   });
   // Emulator host is injected before client.js through a sandbox-only asset override.
@@ -69,9 +87,14 @@ if(u.getPath()==null||!u.getPath().startsWith("/assets/kali/")){if("1".equals(u.
  }
  private void deliverExchange(){
   String exchange=pendingExchange;pendingExchange=null;
-  web.evaluateJavascript("window.kaliAcceptExchange("+JSONObject.quote(exchange)+").then(function(){document.documentElement.dataset.nativeIdentity='ready';}).catch(function(){document.documentElement.dataset.nativeIdentity='failed';})",null);status.setText("Signing in securely…");checkIdentity(0);
+  web.evaluateJavascript("delete document.documentElement.dataset.nativeIdentity;window.kaliAcceptExchange("+JSONObject.quote(exchange)+").then(function(){document.documentElement.dataset.nativeIdentity='ready';}).catch(function(){document.documentElement.dataset.nativeIdentity='failed';})",null);status.setText("Signing in securely…");checkIdentity(0);
  }
- private void exchange(){if(exchanging)return;exchanging=true;final long requested=android.os.SystemClock.elapsedRealtime();worker.execute(()->{try{
+ /** A lost connection is normal on a phone: try again by itself, first quickly, then every 30 seconds. */
+ private void retrySignInLater(){
+  if(isFinishing()||isDestroyed()||web==null)return;status.setVisibility(android.view.View.VISIBLE);status.setText("No connection to the game server. Trying again…");
+  long wait=RETRY_MS[Math.min(signInFailures++,RETRY_MS.length-1)];ui.removeCallbacks(retrySignIn);if(visible)ui.postDelayed(retrySignIn,wait);
+ }
+ private void exchange(){if(exchanging||web==null)return;exchanging=true;final long requested=android.os.SystemClock.elapsedRealtime();worker.execute(()->{try{
   if(auth.getCurrentUser()==null)Tasks.await(auth.signInAnonymously(),25,TimeUnit.SECONDS);
   String token=Tasks.await(auth.getCurrentUser().getIdToken(false),25,TimeUnit.SECONDS).getToken();
   String endpoint;
@@ -84,18 +107,26 @@ if(u.getPath()==null||!u.getPath().startsWith("/assets/kali/")){if("1".equals(u.
    JSONObject data=new JSONObject(response.body().string());if(!response.isSuccessful())throw new Exception(data.optString("error","Server unavailable"));
    String exchange=data.getString("exchange");runOnUiThread(()->{exchanging=false;if(isFinishing()||isDestroyed())return;pendingExchange=exchange;exchangeAt=requested;if(pageReady)deliverExchange();});
   }
- }catch(Exception failure){runOnUiThread(()->{exchanging=false;if(!isFinishing())status.setText("Online connection unavailable. Check game-server deployment and retry.");});}});}
+ }catch(Exception failure){runOnUiThread(()->{exchanging=false;retrySignInLater();});}});}
  private void checkIdentity(int attempt){
-  if(isFinishing()||isDestroyed())return;
+  if(isFinishing()||isDestroyed()||web==null)return;
   web.evaluateJavascript("document.documentElement.dataset.nativeIdentity||''",value->{
-   if("\"ready\"".equals(value)){status.setVisibility(android.view.View.GONE);back.setVisibility(android.view.View.GONE);}
-   else if("\"failed\"".equals(value)||attempt>=400)status.setText("Secure sign-in failed. Return to Home and retry.");
+   if("\"ready\"".equals(value)){signedIn=true;signInFailures=0;status.setVisibility(android.view.View.GONE);back.setVisibility(android.view.View.GONE);}
+   else if("\"failed\"".equals(value)||attempt>=400)retrySignInLater();
    else ui.postDelayed(()->checkIdentity(attempt+1),100);
   });
  }
- @Override protected void onPause(){super.onPause();if(web!=null)web.onPause();}
- @Override protected void onResume(){super.onResume();if(web!=null){web.onResume();web.evaluateJavascript("window.kaliReconnect && window.kaliReconnect()",null);}}
- private void handleTableBack(){if(isFinishing()||isDestroyed())return;if(web==null){finish();return;}web.evaluateJavascript("!!(window.kaliDismissDialog && window.kaliDismissDialog())",closed->{if(!"true".equals(closed))finish();});}
+ @Override protected void onPause(){super.onPause();visible=false;ui.removeCallbacks(keepAwake);ui.removeCallbacks(retrySignIn);if(web!=null)web.onPause();}
+ @Override protected void onResume(){super.onResume();visible=true;
+  if(pageGone){recreate();return;}
+  if(web!=null){web.onResume();web.evaluateJavascript("window.kaliReconnect && window.kaliReconnect()",null);ui.removeCallbacks(keepAwake);ui.post(keepAwake);if(!signedIn&&signInFailures>0&&pendingExchange==null)exchange();}
+ }
+ private void handleTableBack(){
+  if(isFinishing()||isDestroyed())return;if(web==null){finish();return;}
+  // The page closes an open panel or asks before leaving a running hand. A frozen page must not trap anyone.
+  Runnable frozen=this::finish;ui.postDelayed(frozen,2000);
+  web.evaluateJavascript("!!(window.kaliBack ? window.kaliBack() : window.kaliDismissDialog && window.kaliDismissDialog())",handled->{ui.removeCallbacks(frozen);if(!"true".equals(handled)&&!isFinishing())finish();});
+ }
  @Override public void onBackPressed(){handleTableBack();}
  @Override protected void onDestroy(){if(android.os.Build.VERSION.SDK_INT>=33&&systemBack!=null)getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(systemBack);ui.removeCallbacksAndMessages(null);if(web!=null){web.stopLoading();web.destroy();}worker.shutdownNow();super.onDestroy();}
 }

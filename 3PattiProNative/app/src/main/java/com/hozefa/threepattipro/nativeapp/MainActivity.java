@@ -552,7 +552,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
 
     }
     private String retryDescription(){
-        return syncRetryAt>0?"\nNext retry: "+DateTimeFormatter.ofPattern("dd MMM, hh:mm a").withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(syncRetryAt))+". Refresh does not bypass this wait.":"";
+        return syncRetryAt>0?"\nNext retry: "+DateTimeFormatter.ofPattern("dd MMM, hh:mm a").withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(syncRetryAt))+(quotaPaused?". Refresh does not bypass this wait.":". Tap ↻ to try now."):"";
     }
     private boolean verifiedSync(){return liveConnected&&syncProblem==null&&!quotaPaused;}
     private String lastSyncLabel(){return lastSyncedAt>0?"Last synced "+new java.text.SimpleDateFormat("dd MMM, h:mm a",java.util.Locale.ENGLISH).format(new java.util.Date(lastSyncedAt)):"";}

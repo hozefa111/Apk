@@ -31,6 +31,11 @@ public class SyncRetryPolicyTest {
         SyncRetryPolicy p=new SyncRetryPolicy(0,0,0);p.rateLimited(1000,"3600");p.unavailable(2000);assertTrue(p.quota());assertEquals(3601000,p.deadline());
         p.unavailable(3602000);assertFalse(p.quota());assertEquals(30000,p.remaining(3602000));
     }
+    @Test public void aReturningConnectionEndsANetworkWaitButNeverAQuotaWait(){
+        SyncRetryPolicy p=new SyncRetryPolicy(0,0,0);for(int i=0;i<6;i++)p.unavailable(1000);assertEquals(300000,p.remaining(1000));
+        assertTrue(p.reconnected(2000));assertEquals(0,p.remaining(2000));p.unavailable(3000);assertEquals("the next failure starts small again",30000,p.remaining(3000));
+        p.rateLimited(40000,"600");assertFalse(p.reconnected(41000));assertTrue(p.quota());assertEquals(640000,p.deadline());assertTrue(p.reconnected(640001));
+    }
     @Test public void invalidStoredDeadlineIsBoundedAndExpiredDeadlineDoesNotBlock(){
         SyncRetryPolicy p=new SyncRetryPolicy(1000,Long.MAX_VALUE,999);assertEquals(86400000,p.remaining(1000));
         p=new SyncRetryPolicy(1000,500,2);assertFalse(p.quota());assertEquals(0,p.remaining(1000));

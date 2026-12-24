@@ -28,6 +28,11 @@ final class SyncRetryPolicy {
         quota=false;networkFailures=Math.min(networkFailures+1,5);
         retryAt=now+Math.min(300000L,15000L*(1L<<networkFailures));
     }
+    /** The server answered or the player asked: a plain connection wait is over. A quota wait stays. */
+    synchronized boolean reconnected(long now){
+        if(quota&&retryAt>now)return false;
+        retryAt=0;networkFailures=0;return true;
+    }
     synchronized void succeeded(){retryAt=0;quota=false;quotaFailures=networkFailures=0;}
     static long retryAfterMillis(String value,long now){
         if(value==null)return 0;

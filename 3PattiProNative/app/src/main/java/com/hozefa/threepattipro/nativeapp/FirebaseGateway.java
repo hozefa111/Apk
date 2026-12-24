@@ -201,6 +201,8 @@ public final class FirebaseGateway {
             if(!running||generation!=subscriptionGeneration)return;
             if(error!=null){onListenFailure(error);return;}
             if(head.getMetadata().isFromCache()||head.getMetadata().hasPendingWrites()){journalLatestHead=null;freshSnapshot=false;listener.syncState(false);return;}
+            // The internet is back. Waiting out the rest of an old pause would lock saving for minutes.
+            retry.reconnected(retryClock.getAsLong());
             journalLatestHead=TrackerJournalSync.head(head);
             journalHeadKnown=true;boolean active="incremental".equals(journalLatestHead.get("mode"))&&Boolean.TRUE.equals(journalLatestHead.get("enforced"));
             if(active!=journalActive){journalActive=active;legacyEpoch++;synchronized(snapshotLock){liveCollections.clear();collectionComplete.clear();liveBoundaries.clear();}listener.syncState(false);for(PagedFirestoreCollection p:subscriptions)snapshotDispatch.execute(p::close);subscriptions.clear();freshSnapshot=false;}
@@ -442,7 +444,10 @@ public final class FirebaseGateway {
             try{
                 Tasks.await(auth.signInWithEmailAndPassword(email,password),25,TimeUnit.SECONDS);
                 signingOut=false;ensureIdToken();if(!loggedIn())throw new IOException("This account has no administrator role. Contact the existing app administrator.");load();notify("Admin login successful");
-            }catch(Exception error){notify("Login failed. Check credentials and connection.");}
+            }catch(Exception error){
+                // "Check credentials" sent people with a correct password in circles.
+                String reason=String.valueOf(error.getMessage());notify(reason.startsWith("This account has no administrator role")?reason:"Login failed. Check credentials and connection.");
+            }
             finally{setBusy(false);}
         });
     }
@@ -455,7 +460,7 @@ public final class FirebaseGateway {
     public boolean refresh() {
         if(!running)return false;
         long now=retryClock.getAsLong();
-        if(retry.remaining(now)>0){publishProblem(retry.quota()?quotaMessage():"Connection unavailable. Automatic retry is scheduled.");scheduleNext();return false;}
+        if(retry.remaining(now)>0&&!retry.reconnected(now)){publishProblem(quotaMessage());scheduleNext();return false;}
         synchronized(this){if(historyRequested&&now-lastRefreshRequestAt<10000)return false;lastRefreshRequestAt=now;historyRequested=true;}
         ui.removeCallbacks(refreshLoop);ui.post(()->{startSubscriptions();queueLoad(false);});return true;
     }
@@ -997,7 +1002,7 @@ public final class FirebaseGateway {
                 load();if(!freshSnapshot)throw new IOException("A live snapshot is required for backup");
                 JSONObject backup=new JSONObject().put("format","3patti-firestore-v1").put("project",project)
                     .put("exportedAt",Instant.now().toString()).put("documents",new JSONArray(rawDocuments.values()));
-                byte[] bytes=backup.toString(2).getBytes(StandardCharsets.UTF_8);
+                byte[] bytes=backup.toString().getBytes(StandardCharsets.UTF_8);
                 BackupArchive.validate(bytes,project);
                 ui.post(()->{if(running)callback.ready(bytes);});
             }catch(Exception error){notify("Backup failed: "+error.getMessage());}

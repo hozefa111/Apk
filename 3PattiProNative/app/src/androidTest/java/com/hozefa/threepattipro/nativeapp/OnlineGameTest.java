@@ -49,6 +49,36 @@ public class OnlineGameTest {
    }finally{onlineUi(a->a.setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT));quiesceAndFinish();}
   }
  }
+ private void until(String what,long ms,Callable<Boolean> ready)throws Exception{long end=System.currentTimeMillis()+ms;while(!ready.call()){assertTrue(what,System.currentTimeMillis()<end);Thread.sleep(150);}}
+ /** Opens the bundled page and seats a made-up player in a running hand. No server is involved. */
+ private void liveHand(ActivityScenario<OnlineGameActivity> s)throws Exception{
+  until("Bundled table loaded",45000,()->"true".equals(js(s,"typeof renderNow==='function'")));
+  js(s,"auth.onAuthStateChanged(()=>setTimeout(()=>window.authSettled=true,300));0");until("Initial sign-in state",15000,()->"true".equals(js(s,"window.authSettled===true")));
+  assertEquals("true",js(s,"(()=>{let n=0;const now=Date.now();let r=KaliRules.create({id:'back_fixture',code:'ABCDEFGH',uid:'owner',playerId:'profile',name:'Owner',mode:4},now);for(let seat=2;seat<=4;seat++)r=KaliRules.command(r,'owner',{type:'bot',seat,botId:'bot_'+seat},now,k=>(n++)%k);r=KaliRules.command(r,'owner',{type:'ready'},now,k=>(n++)%k);clearCollection();window.KALI_NATIVE_PENDING=false;user={uid:'owner',getIdToken:async()=>''};room=KaliRules.publicState(r);previous=room;own=KaliRules.privateState(r,'owner');connectionReady=true;reduced=true;error='';screen='room';subscribedRoomId=room.id;renderNow();return !!document.querySelector('.hand-card');})()"));
+ }
+ @Test public void backAsksBeforeLeavingARunningHandAndTheScreenStaysOn()throws Exception{needsWebView();
+  try(ActivityScenario<OnlineGameActivity> s=ActivityScenario.launch(OnlineGameActivity.class)){
+   java.util.concurrent.atomic.AtomicBoolean seen=new java.util.concurrent.atomic.AtomicBoolean();
+   try{
+    liveHand(s);until("Screen stays on at the table",10000,()->{onlineUi(a->seen.set(web(a.getWindow().getDecorView()).getKeepScreenOn()));return seen.get();});
+    onlineUi(OnlineGameActivity::onBackPressed);until("Back asks first",5000,()->"true".equals(js(s,"!!document.querySelector('.game-dialog')")));onlineUi(a->assertFalse(a.isFinishing()));
+    onlineUi(OnlineGameActivity::onBackPressed);until("Second back stays at the table",5000,()->"false".equals(js(s,"!!document.querySelector('.game-dialog')")));onlineUi(a->assertFalse(a.isFinishing()));
+    js(s,"room=null;screen='home';renderNow();0");until("Screen may sleep again",10000,()->{onlineUi(a->seen.set(web(a.getWindow().getDecorView()).getKeepScreenOn()));return !seen.get();});
+   }finally{quiesceAndFinish();}
+  }
+ }
+ @Test public void aStoppedPageReopensTheTableInsteadOfClosingTheApp()throws Exception{needsWebView();
+  org.junit.Assume.assumeTrue("Page runs inside the app process here",androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.MULTI_PROCESS)&&androidx.webkit.WebViewCompat.isMultiProcessEnabled());
+  try(ActivityScenario<OnlineGameActivity> s=ActivityScenario.launch(OnlineGameActivity.class)){
+   AtomicReference<WebView> first=new AtomicReference<>(),now=new AtomicReference<>();
+   try{
+    until("Bundled table loaded",45000,()->"true".equals(js(s,"typeof KaliRules!=='undefined'")));Thread.sleep(5500);
+    onlineUi(a->{first.set(web(a.getWindow().getDecorView()));first.get().loadUrl("chrome://crash");});
+    until("A fresh page opens",30000,()->{try{onlineUi(a->now.set(web(a.getWindow().getDecorView())));}catch(AssertionError reopening){return false;}return now.get()!=null&&now.get()!=first.get();});
+    until("The table loads again",45000,()->"true".equals(js(s,"typeof KaliRules!=='undefined'")));
+   }finally{quiesceAndFinish();}
+  }
+ }
  @Test public void amountBasedBiddingAndMaximumStateWorkInsideTheSameApk()throws Exception{
   org.junit.Assume.assumeTrue("Full online emulator required", "true".equals(InstrumentationRegistry.getArguments().getString("kaliOnlineBackend")));
   try(ActivityScenario<OnlineGameActivity> s=ActivityScenario.launch(OnlineGameActivity.class)){
