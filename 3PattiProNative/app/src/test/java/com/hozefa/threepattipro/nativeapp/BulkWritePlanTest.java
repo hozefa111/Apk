@@ -35,13 +35,13 @@ public class BulkWritePlanTest {
         BulkWritePlan plan=BulkWritePlan.create("demo-test","user","clear",deletes(801));
         Map<String,JSONObject> live=new HashMap<>();for(int i=0;i<801;i++)live.put("rounds/r"+i,doc(i));
         live.get("rounds/r800").put("updateTime","newer");
-        try{plan.reconcile(live);fail();}catch(IOException expected){assertTrue(expected.getMessage().contains("Newer record"));}
+        try{plan.reconcile(live);fail();}catch(IOException expected){assertTrue(expected.getMessage().contains("newer version was kept"));}
         assertEquals(801,plan.remaining.length());
     }
     @Test public void restoreNeverOverwritesDifferentExistingContents()throws Exception{
         BulkWritePlan plan=BulkWritePlan.create("demo-test","user","restore",creates(801));
         JSONObject newer=doc(800);newer.getJSONObject("fields").put("bid",new JSONObject().put("integerValue","215"));
-        try{plan.reconcile(Map.of("rounds/r800",newer));fail();}catch(IOException expected){assertTrue(expected.getMessage().contains("conflict"));}
+        try{plan.reconcile(Map.of("rounds/r800",newer));fail();}catch(IOException expected){assertTrue(expected.getMessage().contains("current ones were kept"));}
     }
     @Test public void differentAccountCannotResume()throws Exception{
         BulkWritePlan plan=BulkWritePlan.create("demo-test","owner","clear",deletes(1));
@@ -70,7 +70,7 @@ public class BulkWritePlanTest {
         JSONObject existing=doc(0).put("updateTime","after-commit");existing.getJSONObject("fields").put("hukumName",new JSONObject().put("stringValue","New name"));
         assertEquals(0,plan.reconcile(Map.of("rounds/r0",existing)).remaining.length());
         existing.getJSONObject("fields").put("hukumName",new JSONObject().put("stringValue","Another client name"));
-        try{plan.reconcile(Map.of("rounds/r0",existing));fail();}catch(IOException expected){assertTrue(expected.getMessage().contains("conflict"));}
+        try{plan.reconcile(Map.of("rounds/r0",existing));fail();}catch(IOException expected){assertTrue(expected.getMessage().contains("newer version was kept"));}
     }
     @Test public void renameCannotModifyScores()throws Exception{
         JSONObject write=rename();write.getJSONObject("update").getJSONObject("fields").put("scoreChanges",new JSONObject().put("integerValue","0"));

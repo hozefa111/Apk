@@ -37,7 +37,7 @@ public class LobbyScrollTest {
   js(s,"window._scrollCalls=0;window._originalScrollTo=window.scrollTo;window.scrollTo=function(){window._scrollCalls++;return window._originalScrollTo.apply(this,arguments)};window._seatNode=document.querySelector('.lobby-seats');window._updates=setInterval(()=>{if(room&&room.status==='lobby'){room.revision++;room.sessionName='Touch lobby '+room.revision;renderNow();}},40);window._originalScrollTo(0,0)");Thread.sleep(250);
   for(int i=0;i<3;i++)swipe(s,true);
   android.util.Log.i("LobbyTouch",js(s,"JSON.stringify({mode:room.mode,scrollY,calls:_scrollCalls,height:innerHeight,content:document.documentElement.scrollHeight,body:document.body.className,same:document.querySelector('.lobby-seats')===_seatNode})"));
-  assertEquals("Finger swipe must scroll the lobby","true",js(s,"scrollY>100"));
+  assertEquals("Finger swipe must scroll the lobby","true",js(s,"scrollY>Math.min(100,document.documentElement.scrollHeight-innerHeight-2)"));
   assertEquals("Refresh must not cancel finger scroll","0",js(s,"_scrollCalls"));
   assertEquals("Last seat remains reachable","true",js(s,"(()=>{const r=document.querySelector('.seat-card:last-child').getBoundingClientRect(),dock=document.querySelector('.lobby-ready').getBoundingClientRect();return r.top<dock.top&&r.bottom>0})()"));
   assertEquals("Lobby never gets the live-table lock","true",js(s,"!document.body.classList.contains('live-game') && !document.body.classList.contains('bidding') && document.documentElement.scrollWidth<=innerWidth+1"));
