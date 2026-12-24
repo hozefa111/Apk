@@ -39,15 +39,15 @@ final class ScoreboardPage {
         }
     }
     void podium(Runnable all){
+        if(model.rows.isEmpty())return;
         add(parent,text("ROYAL TOP 3",16,DialogUi.GOLD,true));DialogUi.gap(parent,10);
-        if(model.rows.isEmpty()){add(parent,text("No players with rounds in this scope.",14,DialogUi.MUTED,false));return;}
         boolean horizontal=a.getResources().getConfiguration().screenWidthDp>=320&&a.getResources().getConfiguration().fontScale<=1.3f;
         LinearLayout stage=DialogUi.column(a);stage.setPadding(DialogUi.dp(a,7),DialogUi.dp(a,14),DialogUi.dp(a,7),DialogUi.dp(a,8));
         stage.setBackground(surface(0xFF17191F,0xFF101115,0xFF303038,22));
         LinearLayout row=DialogUi.column(a);row.setGravity(Gravity.BOTTOM);if(horizontal)row.setOrientation(LinearLayout.HORIZONTAL);
         int size=Math.min(3,model.rows.size());int[] order=horizontal&&size==3?new int[]{1,0,2}:size==3?new int[]{0,1,2}:size==2?new int[]{0,1}:new int[]{0};
         for(int index:order){ScoreboardModel.Row r=model.rows.get(index);boolean winner=r.rank==1;int metal=color(r);
-            LinearLayout c=DialogUi.column(a);c.setGravity(Gravity.CENTER_HORIZONTAL);c.setPadding(DialogUi.dp(a,5),DialogUi.dp(a,12),DialogUi.dp(a,5),0);
+            LinearLayout c=DialogUi.column(a);c.setGravity(Gravity.CENTER_HORIZONTAL);c.setPadding(DialogUi.dp(a,5),DialogUi.dp(a,horizontal&&r.rank==2?22:12),DialogUi.dp(a,5),0);
             c.setBackground(surface(winner?0xFF493A21:r.rank==3?0xFF352B29:0xFF2C323E,0xFF1B1E26,winner?0xFFB68E40:0xFF42434D,16));
             c.setContentDescription("Podium "+r.name);c.setTag(new MotionEngine.Anchor("rank:podium:"+context+":"+r.id));
             TextView avatar=text(r.name.isEmpty()?"?":r.name.substring(0,r.name.offsetByCodePoints(0,1)).toUpperCase(Locale.ROOT),20,metal,true);
@@ -57,7 +57,13 @@ final class ScoreboardPage {
                 Crown crown=new Crown();if(model.leaders.size()==1)crown.setTag(new MotionEngine.Anchor("crown:"+context));badge.addView(crown,new FrameLayout.LayoutParams(DialogUi.dp(a,42),DialogUi.dp(a,30),Gravity.TOP|Gravity.CENTER_HORIZONTAL));
                 c.addView(badge,new LinearLayout.LayoutParams(DialogUi.dp(a,64),DialogUi.dp(a,64)));
             }else c.addView(avatar,new LinearLayout.LayoutParams(DialogUi.dp(a,44),DialogUi.dp(a,44)));DialogUi.gap(c,8);
-            center(c,r.name,14,DialogUi.WHITE,true);DialogUi.gap(c,7);
+            if(horizontal){
+                // The same two lines for everyone: a long name must not lift third place above the winner.
+                TextView who=text(r.name,14,DialogUi.WHITE,true);who.setGravity(Gravity.CENTER);who.setMaxLines(2);who.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                who.setAutoSizeTextTypeUniformWithConfiguration(10,14,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+                c.addView(who,new LinearLayout.LayoutParams(-1,Math.round(android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,36,a.getResources().getDisplayMetrics()))));
+            }else center(c,r.name,14,DialogUi.WHITE,true);
+            DialogUi.gap(c,7);
             TextView value=text(ScoreboardModel.points(r.points),22,r.points<0?DialogUi.RED:metal,true);value.setGravity(Gravity.CENTER);
             // Full long values remain visible on narrow phones; the accessible text stays exact.
             if(horizontal){value.setMaxLines(1);value.setAutoSizeTextTypeUniformWithConfiguration(10,22,1,android.util.TypedValue.COMPLEX_UNIT_SP);}

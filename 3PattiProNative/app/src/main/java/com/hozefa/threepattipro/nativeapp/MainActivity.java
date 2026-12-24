@@ -444,6 +444,10 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         pad(c,17,17,17,17);
         return c;
     }
+    private void leadingIcon(TextView view,int drawable,int size,int tint){
+        android.graphics.drawable.Drawable icon=getDrawable(drawable).mutate();icon.setTint(tint);icon.setBounds(0,0,dp(size),dp(size));
+        view.setCompoundDrawablesRelative(icon,null,null,null);view.setCompoundDrawablePadding(dp(9));
+    }
     private TextView button(String label,boolean primary,Runnable action) {
         TextView b=text(label,14,primary?BG:WHITE,true);
         b.setGravity(Gravity.CENTER);
@@ -486,7 +490,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         }
         l.setMinHeight(dp(30));r.addView(l,new LinearLayout.LayoutParams(0,-2,1));
         TextView value=text(right,14,rightColor,true);value.setGravity(Gravity.END);
-        r.addView(value,new LinearLayout.LayoutParams(0,-2,1));
+        r.addView(value,new LinearLayout.LayoutParams(0,-2,right.length()>14?1.6f:1));
         c.addView(r);return value;
     }
     private boolean compactShell(){return getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE||getResources().getConfiguration().screenHeightDp<450;}
@@ -514,7 +518,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         toolbar.setOrientation(largeText?LinearLayout.VERTICAL:LinearLayout.HORIZONTAL);
         toolbar.setGravity(largeText?Gravity.START:Gravity.CENTER_VERTICAL);
         LinearLayout heading=column();
-        TextView appName=text("♠  3 PATTI PRO",21,GOLD,true);
+        TextView appName=text("3 PATTI PRO",21,GOLD,true);leadingIcon(appName,R.drawable.ic_spade,22,GOLD);
         appName.setMaxLines(1);appName.setAutoSizeTextTypeUniformWithConfiguration(14,21,1,android.util.TypedValue.COMPLEX_UNIT_SP);
         heading.addView(appName);
         gap(heading,5);
@@ -581,6 +585,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         if(content==null||navigation==null)return;
         if(reset){scoreboardMoves.clear();scoreboardLeaderChanged=false;}
         int oldTab=displayedTab;screenEntry=reset||oldTab!=tab;displayedTab=tab;
+        if(tab==5&&oldTab!=5)profileOrigin=oldTab==0||oldTab==1||oldTab==6||oldTab==7||oldTab==10?oldTab:3;
         motion.cancelTree(content);
         sessionTimer=null;refreshSearch=null;
         applyScoreboardWake();
@@ -590,7 +595,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         syncBannerSlot=column();syncBannerSlot.setTag("sync-status-banner");
         syncBannerSignature=null;content.addView(syncBannerSlot);updateSyncBanner();
         if(!hasData && tab==0){
-            TextView onlineFallback=button("♠  Play Online · Kali Ki Tidi",true,()->startActivity(new Intent(this,OnlineGameActivity.class)));onlineFallback.setContentDescription("Play Online Kali Ki Tidi");content.addView(onlineFallback);gap(content,16);
+            TextView onlineFallback=button("Play Online · Kali Ki Tidi",true,()->startActivity(new Intent(this,OnlineGameActivity.class)));onlineFallback.setContentDescription("Play Online Kali Ki Tidi");content.addView(onlineFallback);gap(content,16);
         }
         if(!hasData && tab!=3 && tab<6 && !liveConnected && syncProblem==null){
             content.addView(text("Existing scores are preserved. No lifetime totals are calculated from partial pages.",14,MUTED,false));
@@ -625,6 +630,8 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         else if(scoreMotion!=null)motion.reconcile(content,scoreMotion);
         refreshSessionPicker();
     }
+    private int profileOrigin=3;
+    private String profileOriginName(){return profileOrigin==0?"Home":profileOrigin==1?"Players":profileOrigin==6?"Search":profileOrigin==7?"Analytics":profileOrigin==10?"Big Scoreboard":"Ranks";}
     private String navigationSignature;private LinearLayout navigationOwner;
     /** The five tabs change only with the selected tab, theme or layout, not with every score update. */
     private void renderNavigation(){
@@ -632,14 +639,15 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         if(navigationOwner==navigation&&signature.equals(navigationSignature))return;
         navigationOwner=navigation;navigationSignature=signature;navigation.removeAllViews();
         String[] navNames={"Home","Players","Round","Ranks","History"};
-        String[] symbols={"⌂","♣","＋","★","◷"};
+        // Drawn icons: letters and emoji had a different size and colour on every phone.
+        int[] symbols={R.drawable.ic_nav_home,R.drawable.ic_nav_players,R.drawable.ic_nav_round,R.drawable.ic_nav_ranks,R.drawable.ic_nav_history};
         for(int i=0;i<navNames.length;i++){
             final int destination=i;
             LinearLayout item=column();item.setGravity(Gravity.CENTER);if(compactShell())item.setOrientation(LinearLayout.HORIZONTAL);
-            TextView sym=text(symbols[i],compactShell()?18:24,(tab==i||tab==11&&i==3)?GOLD:MUTED,true);sym.setGravity(Gravity.CENTER);
-            TextView text=text(navNames[i],10,(tab==i||tab==11&&i==3)?GOLD:MUTED,(tab==i||tab==11&&i==3));text.setGravity(Gravity.CENTER);
-            text.setMaxLines(1);text.setAutoSizeTextTypeUniformWithConfiguration(8,10,1,android.util.TypedValue.COMPLEX_UNIT_SP);
-            item.addView(sym);if(compactShell()){View spacer=new View(this);item.addView(spacer,lp(5,1));item.addView(text,new LinearLayout.LayoutParams(0,-2,1));}else{gap(item,2);item.addView(text);}
+            android.widget.ImageView sym=new android.widget.ImageView(this);sym.setImageResource(symbols[i]);sym.setImageTintList(android.content.res.ColorStateList.valueOf((tab==i||tab==11&&i==3)?GOLD:MUTED));sym.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            TextView text=text(navNames[i],11,(tab==i||tab==11&&i==3)?GOLD:MUTED,(tab==i||tab==11&&i==3));text.setGravity(Gravity.CENTER);
+            text.setMaxLines(1);text.setAutoSizeTextTypeUniformWithConfiguration(8,11,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+            item.addView(sym,lp(compactShell()?20:24,compactShell()?20:24));if(compactShell()){View spacer=new View(this);item.addView(spacer,lp(5,1));item.addView(text,new LinearLayout.LayoutParams(0,-2,1));}else{gap(item,2);item.addView(text);}
             if(tab==i||tab==11&&i==3)item.setBackground(shape(PANEL2,12,0));
             item.setMinimumHeight(dp(compactShell()?48:52));item.setSelected(tab==i||tab==11&&i==3);item.setContentDescription(navNames[i]);
             navigation.addView(item,new LinearLayout.LayoutParams(0,-2,1));
@@ -656,7 +664,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         if(update!=null){content.addView(button("⬇  Update available · v"+update.version,true,()->offerUpdate(update)));gap(content,16);}
         LinearLayout onlineCard=panel();
         onlineCard.setBackground(gradient(0xFF234C36,0xFF10271F,22));
-        onlineCard.addView(text("♠  PLAY ONLINE  ↗",23,GOLD,true));
+        TextView onlineTitle=text("PLAY ONLINE",23,GOLD,true);leadingIcon(onlineTitle,R.drawable.ic_spade,24,GOLD);onlineCard.addView(onlineTitle);gap(onlineCard,8);
         onlineCard.addView(text("Kali Ki Tidi · Friends & computers · 250 points",12,WHITE,false));
         onlineCard.setContentDescription("Play Online Kali Ki Tidi");
         onlineCard.setFocusable(true);
@@ -722,11 +730,11 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         }
         scoreboardControls(content,false);scoreboardPage(content,scoreboardModel(true),true).podium(()->{tab=3;render(true);});gap(content,16);
         label(content,"Quick Actions");
-        quickActions("＋  New Round",()->{if(loggedIn){tab=2;render(true);}else loginDialog();},
-                "♣  Players",()->{tab=1;render(true);});
-        quickActions("★  Rankings",()->{tab=3;render(true);},
-                "◷  History",()->{tab=4;render(true);});
-        quickActions("⌕  Search",()->{tab=6;render(true);},"▥  Analytics",()->{tab=7;render(true);});
+        quickActions("New Round",()->{if(loggedIn){tab=2;render(true);}else loginDialog();},
+                "Players",()->{tab=1;render(true);});
+        quickActions("Rankings",()->{tab=3;render(true);},
+                "History",()->{tab=4;render(true);});
+        quickActions("Search",()->{tab=6;render(true);},"Analytics",()->{tab=7;render(true);});
         gap(content,13);
         content.addView(text("RECENT ACTIVITY",15,WHITE,true));gap(content,12);
         if(games.isEmpty())empty("No rounds yet. Add players and start playing!");
@@ -777,7 +785,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         }
         if(players.isEmpty()){empty("No players yet. Add the first player as admin.");return;}
         LinearLayout filters=row();
-        for(String f:new String[]{"all","active","benched"}){TextView c=chip(f.toUpperCase(Locale.ROOT),rosterFilter.equals(f),true,()->{rosterFilter=f;render(false);});filters.addView(c,new LinearLayout.LayoutParams(0,dp(48),1));}
+        for(String f:new String[]{"all","active","benched"}){TextView c=chip(f.toUpperCase(Locale.ROOT),rosterFilter.equals(f),true,()->{rosterFilter=f;render(false);});LinearLayout.LayoutParams part=new LinearLayout.LayoutParams(0,dp(48),1);if(filters.getChildCount()>0)part.leftMargin=dp(8);filters.addView(c,part);}
         content.addView(filters);gap(content,16);
         List<Map<String,Object>> roster=new ArrayList<>(players);
         roster.sort(Comparator.comparing(p->Boolean.FALSE.equals(p.get("active"))));
@@ -913,11 +921,11 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         for(Map<String,Object> p:players)if(id(p).equals(profileId)){target=p;break;}
         if(target==null){title(content,"Profile unavailable","Player not found");return;}
         String pid=id(target);
-        TextView back=button("←  Back to Ranks",false,()->{tab=3;render(true);});
+        TextView back=button("←  Back to "+profileOriginName(),false,()->{tab=profileOrigin;render(true);});
         content.addView(back);gap(content,16);
-        title(content,"♛ "+str(target,"name"),"Player profile · Detailed statistics");
+        title(content,str(target,"name"),"Player profile · Detailed statistics");
         int streak=winningStreak(pid,filteredRounds());
-        if(streak>=2){content.addView(text("🔥  "+streak+"-round winning streak",14,GOLD,true));gap(content,12);}
+        if(streak>=2){content.addView(text(streak+"-round winning streak",14,GOLD,true));gap(content,12);}
         dateFilterBar(content);
         List<Map<String,Object>> filtered=filteredRounds();
         List<Map<String,Object>> individual=new ArrayList<>();
@@ -964,10 +972,10 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         label(content,"BEST & WORST ROUND");
         if(best!=null) {
             final Map<String,Object> bestR=best;
-            content.addView(button("Best round: "+(max>=0?"+":"")+max+"  ·  Tap for details",false,()->roundDetails(bestR)));
+            content.addView(button("Best round  "+(max>=0?"+":"")+max+"  ›",false,()->roundDetails(bestR)));
             gap(content,8);
             final Map<String,Object> worstR=worst;
-            content.addView(button("Worst round: "+min+"  ·  Tap for details",false,()->roundDetails(worstR)));
+            content.addView(button("Worst round  "+(min>0?"+":"")+min+"  ›",false,()->roundDetails(worstR)));
         }else empty("No completed rounds in this period.");
         gap(content,18);
         label(content,"HEAD TO HEAD");
@@ -998,7 +1006,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         LinearLayout panel=panel();
         panel.addView(text(title,17,GOLD,true));gap(panel,8);
         line(panel,"Rounds",String.valueOf(wins+losses),WHITE);
-        line(panel,"Results",wins+"W / "+losses+"L",GREEN);
+        line(panel,"Results",wins+"W / "+losses+"L",wins>losses?GREEN:wins<losses?RED:WHITE);
         panel.setOnClickListener(v->click.run());
         content.addView(panel);gap(content,10);
     }
@@ -1048,14 +1056,14 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
     private void addRankCard(Map<String,Object> p,int position) {
         LinearLayout card=panel();
         LinearLayout r=row();
-        TextView rank=text(position==0?"🥇":position==1?"🥈":position==2?"🥉":(position+1)+".",22,position==0?GOLD:MUTED,true);
+        TextView rank=text("#"+(position+1),22,position==0?GOLD:MUTED,true);
         rank.setGravity(Gravity.CENTER);r.addView(rank,lp(45,42));
         LinearLayout middle=column();
         middle.addView(text(str(p,"name"),16,WHITE,true));gap(middle,5);
         List<Map<String,Object>> source=(tab==3 && currentRankData!=null)?currentRankData:gameRounds();
         int streak=winningStreak(id(p),source);
         middle.addView(text(played(id(p),source)+" played"+
-                (streak>=2?"  ·  🔥 "+streak+" streak":""),12,MUTED,false));
+                (streak>=2?"  ·  "+streak+" wins in a row":""),12,MUTED,false));
         r.addView(middle,new LinearLayout.LayoutParams(0,-2,1));
         int score=scoreOf(id(p),source);
         String context=rankFilter+":"+customStart+":"+customEnd;
@@ -1171,7 +1179,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
     }
     private void bigScoreboardPage(){
         LinearLayout heading=row();TextView name=text("Big Scoreboard",22,WHITE,true);heading.addView(name,new LinearLayout.LayoutParams(0,-2,1));
-        TextView close=button("×",false,this::exitBigScoreboard);close.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,24);close.setContentDescription("Close Big Scoreboard");pad(close,4,4,4,4);heading.addView(close,lp(48,48));content.addView(heading);
+        TextView close=button("×",false,this::exitBigScoreboard);close.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,24);close.setContentDescription("Close Big Scoreboard");pad(close,4,4,4,4);heading.addView(close,lp(48,48));content.addView(heading);gap(content,10);
         boolean scoreLive=ranksSessions?selectedSessionLive(selectedRankSession()):liveConnected;String liveLabel=ranksSessions?(scoreLive?"● LIVE session scores":selectedRankSession()!=null&&!SessionLeaderboard.active(selectedRankSession())?"Completed session scores":"Saved session scores"):(liveConnected?"● Live scores":"Offline · saved scores");
         LinearLayout status=row();TextView live=text(liveLabel,11,scoreLive?GREEN:MUTED,false);status.addView(live,new LinearLayout.LayoutParams(0,-2,1));
         TextView awake=button("Screen on · "+(bigKeepAwake?"On":"Off"),false,()->{bigKeepAwake=!bigKeepAwake;render(false);});awake.setTextSize(11);pad(awake,10,8,10,8);status.addView(awake,lp(-2,-2));content.addView(status);gap(content,10);
@@ -1277,19 +1285,21 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         return AdvancedAnalytics.historicalName(round,pid);
     }
     private void roundActions(Map<String,Object> round) {
-        final AlertDialog[] shown={null};View details=roundDetailBody(round,false);
+        final AlertDialog[] shown={null};View details=roundDetailBody(round,true);
+        LinearLayout body=(LinearLayout)((ViewGroup)details).getChildAt(0);
         if(loggedIn&&RoundEdit.allowed(round)){
-            LinearLayout body=(LinearLayout)((ViewGroup)details).getChildAt(0);
             TextView edit=button("Edit round",false,()->{if(shown[0]!=null)shown[0].dismiss();editRound(round);});
             LinearLayout.LayoutParams space=lp(-1,-2);space.bottomMargin=dp(10);body.addView(edit,0,space);
+        }
+        if(loggedIn&&!"online".equals(str(round,"source"))){
+            TextView delete=button("Delete round",false,()->{if(shown[0]!=null)shown[0].dismiss();confirmRemove("rounds",round,"round");});delete.setTextColor(RED);
+            gap(body,10);body.addView(delete);
         }
         AlertDialog.Builder dialog=new MotionDialogBuilder(this,motion)
                 .setTitle("Round · "+when(round.get("timestamp")))
                 .setView(details)
-                .setPositiveButton("Details",(d,w)->roundDetails(round))
-                .setNeutralButton("Share Image",(d,w)->shareRound(round));
-        if(loggedIn&&!"online".equals(str(round,"source")))dialog.setNegativeButton("Delete",(d,w)->confirmRemove("rounds",round,"round"));
-        else dialog.setNegativeButton("Close",null);
+                .setNeutralButton("Share Image",(d,w)->shareRound(round))
+                .setPositiveButton("Close",null);
         shown[0]=dialog.show();
     }
     private void editRound(Map<String,Object> round){
@@ -1336,7 +1346,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         if(playing==null)playing=activeIds();
         if(active.size()<3){empty("At least 3 active players are required.");return;}
         roundPlayingButtons.clear();roundHukumButtons.clear();roundPartnerButtons.clear();
-        content.addView(button("🎙  Voice se round add karo",false,this::startVoiceRound));
+        content.addView(button("Voice se round add karo",false,this::startVoiceRound));
         gap(content,8);content.addView(text("Optional voice guide. Neeche purana manual form bhi use kar sakte ho.",12,MUTED,false));gap(content,18);
 
         label(content,"01  •  Who's playing");
@@ -1684,7 +1694,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         // Deliberately NEVER deletes without an explicit, named confirmation.
         new MotionDialogBuilder(this,motion)
                 .setTitle("Permanently delete "+noun+"?")
-                .setMessage("This will remove the selected "+noun+" from Firebase. A recovery backup is saved on this device before deletion. Export it from Settings.")
+                .setMessage("This will remove the selected "+noun+" for everyone. A recovery backup is saved on this device before deletion. Export it from Settings.")
                 .setNegativeButton("Cancel",null)
                 .setPositiveButton("Continue",(d,w)->new MotionDialogBuilder(this,motion)
                         .setTitle("Final confirmation")
@@ -1773,7 +1783,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         display.addView(overview);gap(display,14);
 
         LinearLayout awards=panel();
-        awards.addView(text("🏆  SESSION AWARDS",12,GOLD,true));gap(awards,12);
+        awards.addView(text("SESSION AWARDS",12,GOLD,true));gap(awards,12);
         Map<String,Object> mvp=map(session.get("mvp"));
         Map<String,Object> bestHukum=map(session.get("bestHukum"));
         Map<String,Object> top=map(session.get("biggestWin"));
@@ -1798,7 +1808,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         }
         display.addView(awards);gap(display,14);
         LinearLayout leaderboard=panel();
-        leaderboard.addView(text("🏅  SESSION LEADERBOARD",12,GOLD,true));gap(leaderboard,12);
+        leaderboard.addView(text("SESSION LEADERBOARD",12,GOLD,true));gap(leaderboard,12);
         Object items=session.get("leaderboard");
         int place=0;
         if(items instanceof List)for(Object item:(List<?>)items) {
@@ -1806,7 +1816,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
             int points=num(record.get("score"));
             place++;
             String name=str(record,"name");
-            line(leaderboard,(place<=3?new String[]{"🥇","🥈","🥉"}[place-1]:"#"+place)+"  "+name,
+            line(leaderboard,"#"+place+"  "+name,
                     (points>=0?"+":"")+points,points>0?GREEN:points<0?RED:MUTED);
         }
         if(place==0)leaderboard.addView(text("No rounds recorded",14,MUTED,false));
@@ -1814,7 +1824,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         if(celebrate){
             Object rows=session.get("leaderboard");
             if(rows instanceof List&&!((List<?>)rows).isEmpty()){
-                LinearLayout podium=panel();podium.addView(text("🏆  SESSION WINNER",13,GOLD,true));gap(podium,12);
+                LinearLayout podium=panel();podium.addView(text("SESSION WINNER",13,GOLD,true));gap(podium,12);
                 int count=Math.min(3,((List<?>)rows).size());
                 for(int i=0;i<count;i++){
                     Map<String,Object> row=map(((List<?>)rows).get(i));
@@ -1907,7 +1917,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
             return;
         }
         new MotionDialogBuilder(this,motion).setTitle("End Session?")
-                .setMessage(count+" rounds will be summarized. No player or round data will be deleted.")
+                .setMessage(count+(count==1?" round":" rounds")+" will be summarized. No player or round data will be deleted.")
                 .setNegativeButton("Cancel",null)
                 .setPositiveButton("End Session",(d,w)->completeSession(active)).show();
     }
@@ -1969,15 +1979,15 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         Map<String,Object> session=effectiveSession(source);
         List<NativeImageShare.AwardRow> awards=new ArrayList<>();
         Map<String,Object> mvp=map(session.get("mvp"));
-        if(!mvp.isEmpty())awards.add(new NativeImageShare.AwardRow("🏅 MVP",str(mvp,"name")+"  "+str(mvp,"score")));
+        if(!mvp.isEmpty())awards.add(new NativeImageShare.AwardRow("MVP",str(mvp,"name")+"  "+str(mvp,"score")));
         Map<String,Object> best=map(session.get("bestHukum"));
         if(!best.isEmpty())awards.add(new NativeImageShare.AwardRow("♛ Best Hukum",str(best,"name")+" "+str(best,"winRate")+"%"));
         Map<String,Object> biggest=map(session.get("biggestWin"));
-        if(!biggest.isEmpty())awards.add(new NativeImageShare.AwardRow("📈 Biggest Win",str(biggest,"name")+"  +"+str(biggest,"score")));
+        if(!biggest.isEmpty())awards.add(new NativeImageShare.AwardRow("Biggest Win",str(biggest,"name")+"  +"+str(biggest,"score")));
         Map<String,Object> smallest=map(session.get("biggestLoss"));
-        if(!smallest.isEmpty())awards.add(new NativeImageShare.AwardRow("📉 Biggest Loss",str(smallest,"name")+"  "+str(smallest,"score")));
-        String[][] types={{"hukumKing","♛ Hukum King"},{"hotStreak","🔥 Hot Streak"},{"unlucky","💀 Unlucky"},
-                {"sharpPartner","🎯 Sharp Partner"},{"mvp","🏆 Session MVP"},{"riskTaker","💰 Risk Taker"}};
+        if(!smallest.isEmpty())awards.add(new NativeImageShare.AwardRow("Biggest Loss",str(smallest,"name")+"  "+str(smallest,"score")));
+        String[][] types={{"hukumKing","♛ Hukum King"},{"hotStreak","Hot Streak"},{"unlucky","Unlucky"},
+                {"sharpPartner","Sharp Partner"},{"mvp","Session MVP"},{"riskTaker","Risk Taker"}};
         Map<String,Object> badges=map(session.get("badges"));
         for(String[] pair:types){
             List<String> names=new ArrayList<>();
@@ -1997,7 +2007,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
     @Override public void onBackPressed() {
         if(tab==10){exitBigScoreboard();}
         else if(tab==11){exitScoreChart();}
-        else if(tab==5){tab=3;render(true);}
+        else if(tab==5){tab=profileOrigin;render(true);}
         else if(tab!=0){tab=0;render(true);}
         else new MotionDialogBuilder(this,motion).setTitle("Exit 3 Patti PRO?")
                 .setNegativeButton("Stay",null).setPositiveButton("Exit",(d,w)->finish()).show();
@@ -2026,7 +2036,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
             if(query.isEmpty()){results.addView(text("Type to search your table",14,MUTED,false));return;}
             int count=0,shown=0,matches=0;
             for(Map<String,Object> player:players)if(str(player,"name").toLowerCase(Locale.ROOT).contains(query)){
-                String pid=id(player);results.addView(button("♣  "+str(player,"name"),false,()->{profileId=pid;tab=5;render(true);}));gap(results,8);count++;
+                String pid=id(player);results.addView(button(str(player,"name"),false,()->{profileId=pid;tab=5;render(true);}));gap(results,8);count++;
             }
             List<Map<String,Object>> games=gameRounds();List<String> index=searchIndex();
             for(int i=0;i<games.size();i++)if(index.get(i).contains(query)){
