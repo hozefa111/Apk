@@ -27,6 +27,7 @@ public class UiTourTest {
         shot(name);
         for(int i=2;i<=most;i++){final boolean[] more={false};on(a->{android.widget.ScrollView v=(android.widget.ScrollView)get(a,"scroll");more[0]=v.canScrollVertically(1);v.scrollBy(0,v.getHeight()*9/10);});if(!more[0])return;shot(name+"-"+i);}
     }
+    private void bottom(String name)throws Exception{on(a->{android.widget.ScrollView v=(android.widget.ScrollView)get(a,"scroll");v.scrollTo(0,v.getChildAt(0).getHeight());});shot(name);}
     private void tab(int t)throws Exception{on(a->{set(a,"tab",t);call(a,"render",new Class<?>[]{boolean.class},true);});}
     private void popup(String name,Step step){
         try{on(step);shot("popup-"+name);}catch(Throwable e){System.out.println("TOUR FAILED "+name+" "+e+" "+e.getCause());}
@@ -56,12 +57,12 @@ public class UiTourTest {
         Assume.assumeTrue(BuildConfig.USE_EMULATORS);
         s=ActivityScenario.launch(MainActivity.class);
         shot("start-without-data");load(false);tab(0);page("home-visitor",2);tab(1);page("players-visitor",1);
-        load(true);tab(0);page("home-admin",5);tab(1);page("players",3);
+        load(true);tab(0);page("home-admin",5);tab(1);page("players",1);bottom("players-end");
         tab(2);page("round-empty",4);
         on(a->{set(a,"hukum","a");set(a,"outcome","win");@SuppressWarnings("unchecked") Set<String> p=(Set<String>)get(a,"partners");p.add("c");call(a,"render",new Class<?>[]{boolean.class},true);});page("round-filled",5);
         tab(3);page("ranks",4);on(a->{set(a,"rankFilter","custom");call(a,"render",new Class<?>[]{boolean.class},true);});page("ranks-custom",1);on(a->set(a,"rankFilter","all"));
         on(a->{set(a,"ranksSessions",true);call(a,"render",new Class<?>[]{boolean.class},true);});page("ranks-session",2);on(a->set(a,"ranksSessions",false));
-        tab(4);page("history",2);on(a->{set(a,"historyTab",1);call(a,"render",new Class<?>[]{boolean.class},true);});page("history-sessions",2);on(a->set(a,"historyTab",0));
+        tab(4);page("history",1);bottom("history-end");on(a->{set(a,"historyTab",1);call(a,"render",new Class<?>[]{boolean.class},true);});page("history-sessions",1);bottom("history-sessions-end");on(a->set(a,"historyTab",0));
         on(a->set(a,"profileId","c"));tab(5);page("profile",5);
         tab(6);page("search",3);tab(7);page("analytics",6);tab(8);page("share",4);tab(9);page("settings",5);tab(10);page("big-board",2);tab(11);page("chart",3);tab(1);
         popup("player",a->call(a,"playerActions",MAP,players().get(2)));popup("add-player",a->call(a,"addPlayerDialog",NONE));popup("edit-player",a->call(a,"editPlayerDialog",MAP,players().get(2)));
