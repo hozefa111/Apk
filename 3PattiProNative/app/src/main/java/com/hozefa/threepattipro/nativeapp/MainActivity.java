@@ -128,7 +128,6 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         buildShell();
         voiceGuide=new VoiceRoundGuide(this,motion,this::saveVoiceRound);
         voiceGuide.restore(state);
-        clock.post(tick);
         api=new FirebaseGateway(this,this,getString(R.string.firebase_web_api_key));
         api.start();
         if(state==null)openOnlineInvite(getIntent());
@@ -174,6 +173,8 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         boolean firstData=!hasData;
         boolean rosterChanged=!players.equals(p);
         if(sessionScores!=null){Set<String> incoming=new HashSet<>();for(Map<String,Object> value:s)incoming.add(id(value));for(Map<String,Object> old:sessions)if(!incoming.contains(id(old))){sessionScores.forget(id(old));removedSessionIds.add(id(old));}}
+        // A restored session is a new arrival, not the deleted one whose late updates must stay hidden.
+        if(hasData&&!removedSessionIds.isEmpty()){Set<String> known=new HashSet<>();for(Map<String,Object> old:sessions)known.add(id(old));for(Map<String,Object> value:s)if(!known.contains(id(value)))removedSessionIds.remove(id(value));}
         players.clear();players.addAll(p);
         rounds.clear();rounds.addAll(r);
         sessions.clear();sessions.addAll(s);
@@ -204,7 +205,11 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
             scoreboardLeaderChanged=!oldBoard.leaders.isEmpty()&&!oldBoard.leaders.equals(next.leaders);
             clock.removeCallbacks(clearScoreboardMoves);clock.postDelayed(clearScoreboardMoves,5000);
         }
-        if(playing!=null && pendingRoundId==null) playing.retainAll(activeIds());
+        if(playing!=null && pendingRoundId==null){
+            playing.retainAll(activeIds());
+            // A benched or deleted player has no button left to deselect; keeping them here hid Save for good.
+            partners.retainAll(playing);if(hukum!=null&&!playing.contains(hukum))hukum=null;
+        }
         // New rounds and sessions can arrive while the form is open. Update only
         // its score preview unless the player roster itself changed.
         if(tab==6 && refreshSearch!=null)refreshSearch.run();
@@ -270,14 +275,14 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
     }
     @Override protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);state.putBoolean("ranksSessions",ranksSessions);state.putString("selectedSessionId",selectedSessionId);state.putString("scoreboardScope",scoreboardScope);state.putBoolean("bigKeepAwake",bigKeepAwake);state.putInt("bigOriginScroll",bigOriginScroll);if(voiceGuide!=null)voiceGuide.saveState(state);analyticsState.save(state);persistDraft();state.putInt("tab",tab);state.putInt("historyTab",historyTab);state.putString("rankFilter",rankFilter);state.putString("profileId",profileId);state.putLong("customStart",customStart);state.putLong("customEnd",customEnd);state.putString("searchQuery",searchQuery);}
     @Override protected void onResume(){
-        super.onResume();resumed=true;if(settings.getBoolean("online_sign_in_requested",false)){settings.edit().remove("online_sign_in_requested").apply();clock.post(this::loginDialog);}applyScoreboardWake();if(voiceGuide!=null)voiceGuide.resume();motion.resume();motionEvents.invalidate();if((hasData||ranksSessions)&&(tab==0||tab==3||tab==10||tab==11))render(false);if(api!=null)api.setForeground(true);
+        super.onResume();resumed=true;clock.removeCallbacks(tick);clock.post(tick);if(settings.getBoolean("online_sign_in_requested",false)){settings.edit().remove("online_sign_in_requested").apply();clock.post(this::loginDialog);}applyScoreboardWake();if(voiceGuide!=null)voiceGuide.resume();motion.resume();motionEvents.invalidate();if((hasData||ranksSessions)&&(tab==0||tab==3||tab==10||tab==11))render(false);if(api!=null)api.setForeground(true);
         if(tab==7&&analyticsCache!=null&&!Objects.equals(analyticsRenderedKey,analyticsCacheKey))render(false);
         if(launchReveal){launchReveal=false;motion.enter(root,0);}
         if(!onlinePrepared){onlinePrepared=true;clock.postDelayed(this::prepareOnlineTable,2500);}
         if(deferredRoundResult!=null){Map<String,Object> result=deferredRoundResult;deferredRoundResult=null;showRoundSaved(result,false);}
         if(deferredSessionSummary!=null){Map<String,Object> result=deferredSessionSummary;deferredSessionSummary=null;showSessionSummary(result,false);}
     }
-    @Override protected void onPause(){if(sessionScores!=null)sessionScores.pause();sessionScreenVisible=false;if(sessionPicker!=null)sessionPicker.dismiss();clock.removeCallbacks(clearScoreboardMoves);scoreboardMoves.clear();scoreboardLeaderChanged=false;getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);if(voiceGuide!=null)voiceGuide.pause();if(api!=null)api.setForeground(false);resumed=false;sessionStartRevealUntil=0;motionEvents.invalidate();if(motion!=null)motion.pause();persistDraft();super.onPause();}
+    @Override protected void onPause(){clock.removeCallbacks(tick);if(sessionScores!=null)sessionScores.pause();sessionScreenVisible=false;if(sessionPicker!=null)sessionPicker.dismiss();clock.removeCallbacks(clearScoreboardMoves);scoreboardMoves.clear();scoreboardLeaderChanged=false;getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);if(voiceGuide!=null)voiceGuide.pause();if(api!=null)api.setForeground(false);resumed=false;sessionStartRevealUntil=0;motionEvents.invalidate();if(motion!=null)motion.pause();persistDraft();super.onPause();}
     MotionEngine motionEngine(){return motion;}
     private static boolean onlinePrepared;
     /** Loads Android's WebView library off the UI thread, so the first Play Online tap does not wait for it. */
@@ -788,9 +793,12 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
                 }).setNegativeButton("Close",null).show();
     }
     private String initials(String name) {
-        String[] parts=name.trim().split("\\s+");
-        if(parts.length==0||name.isEmpty())return "?";
-        return (parts[0].substring(0,1)+(parts.length>1?parts[parts.length-1].substring(0,1):"")).toUpperCase(Locale.ROOT);
+        String clean=name.trim();if(clean.isEmpty())return "?";
+        String[] parts=clean.split("\\s+");
+        return (firstLetter(parts[0])+(parts.length>1?firstLetter(parts[parts.length-1]):"")).toUpperCase(Locale.ROOT);
+    }
+    private static String firstLetter(String word){
+        return word.substring(0,word.offsetByCodePoints(0,1));
     }
     private List<Map<String,Object>> rankedPlayers() {
         return rankedFor(gameRounds());
@@ -2024,8 +2032,32 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         for(int i=0;i<sessionCount;i++){Map<String,Object> session=ended.get(i);content.addView(button(str(session,"sessionName"),false,()->shareSession(session)));gap(content,8);}
         if(sessionCount<ended.size())content.addView(button("Show more sessions",false,()->{studioSessionVisible+=20;render(false);}));
     }
-    private byte[] pendingExport;
     private String exportedFingerprint=null,pendingExportFingerprint=null;
+    private java.io.File pendingExportFile(){return new java.io.File(getNoBackupFilesDir(),"pending-export.json");}
+    /** Kept in a private file: Android may recreate this screen while the save dialog is open. */
+    private void startExport(byte[] bytes,String fingerprint,String fileName){
+        try{java.nio.file.Files.write(pendingExportFile().toPath(),bytes);}
+        catch(java.io.IOException full){notice("Backup failed: free some storage and try again.");return;}
+        pendingExportFingerprint=fingerprint;
+        Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT);intent.addCategory(Intent.CATEGORY_OPENABLE);intent.setType("application/json");intent.putExtra(Intent.EXTRA_TITLE,fileName);
+        try{startActivityForResult(intent,700);}
+        catch(android.content.ActivityNotFoundException missing){notice("Backup failed: this phone has no Files app to save with.");}
+    }
+    private void finishExport(android.net.Uri uri){
+        final String fingerprint=pendingExportFingerprint;final java.io.File source=pendingExportFile();
+        new Thread(()->{
+            try{
+                byte[] bytes=java.nio.file.Files.readAllBytes(source.toPath());
+                try(java.io.OutputStream out=getContentResolver().openOutputStream(uri,"wt")){if(out==null)throw new java.io.IOException("Cannot open file");out.write(bytes);}
+                source.delete();
+                runOnUiThread(()->{exportedFingerprint=fingerprint;notice("Backup saved");});
+            }catch(Exception error){
+                // Never leave an empty file that looks like a good backup.
+                try{android.provider.DocumentsContract.deleteDocument(getContentResolver(),uri);}catch(Exception unsupported){/* The message below still tells the user. */}
+                runOnUiThread(()->notice("Backup failed, nothing was saved. Please export again. "+error.getMessage()));
+            }
+        }).start();
+    }
     private boolean shownPendingBulk;
     private void settingsPage(){
         shownPendingBulk=api!=null&&api.hasPendingBulkOperation();
@@ -2047,7 +2079,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         label(content,"DATA SAFETY");
         content.addView(button("Export JSON backup",true,this::exportBackup));gap(content,10);
         content.addView(text("Backups include player names, scores and sessions. Keep exported files private.",12,MUTED,false));gap(content,12);
-        content.addView(button("Export last recovery backup",false,()->api.exportRecoveryBackup(bytes->{pendingExport=bytes;pendingExportFingerprint=null;Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT);intent.addCategory(Intent.CATEGORY_OPENABLE);intent.setType("application/json");intent.putExtra(Intent.EXTRA_TITLE,"3patti-recovery.json");startActivityForResult(intent,700);})));gap(content,12);
+        content.addView(button("Export last recovery backup",false,()->api.exportRecoveryBackup(bytes->{startExport(bytes,null,"3patti-recovery.json");})));gap(content,12);
         content.addView(button("Refresh live data",false,()->api.refresh()));gap(content,12);
         content.addView(button("Data sync details",false,()->new MotionDialogBuilder(this,motion).setTitle("Data sync details").setMessage(api.performanceSummary()).setPositiveButton("Close",null).show()));gap(content,12);
         if(pendingRoundId!=null){content.addView(button("Retry unconfirmed round",true,this::retryPendingRound));gap(content,12);}
@@ -2064,14 +2096,13 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         gap(content,20);content.addView(text("3 Patti PRO\nYour players, scores and game sessions",12,MUTED,false));
     }
     private void exportBackup(){
-        api.exportBackup(bytes->{pendingExport=bytes;try{pendingExportFingerprint=BackupArchive.fingerprint(bytes,BuildConfig.USE_EMULATORS?"demo-three-patti":"patti-pro-a61d8");}catch(Exception error){notice("Backup validation failed");return;}Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT);intent.addCategory(Intent.CATEGORY_OPENABLE);intent.setType("application/json");intent.putExtra(Intent.EXTRA_TITLE,"3patti-backup-"+java.time.LocalDate.now()+".json");startActivityForResult(intent,700);});
+        api.exportBackup(bytes->{String fingerprint;try{fingerprint=BackupArchive.fingerprint(bytes,BuildConfig.USE_EMULATORS?"demo-three-patti":"patti-pro-a61d8");}catch(Exception error){notice("Backup validation failed");return;}startExport(bytes,fingerprint,"3patti-backup-"+java.time.LocalDate.now()+".json");});
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
         if(voiceGuide!=null&&voiceGuide.result(request,result,data))return;
-        if(request==700&&result==RESULT_OK&&data!=null&&data.getData()!=null&&pendingExport!=null){
-            final byte[] bytes=pendingExport;final android.net.Uri uri=data.getData();pendingExport=null;
-            new Thread(()->{try(java.io.OutputStream out=getContentResolver().openOutputStream(uri)){if(out==null)throw new java.io.IOException("Cannot open file");out.write(bytes);runOnUiThread(()->{exportedFingerprint=pendingExportFingerprint;notice("Backup saved");});}catch(Exception error){runOnUiThread(()->notice("Backup failed: "+error.getMessage()));}}).start();
+        if(request==700){
+            if(result==RESULT_OK&&data!=null&&data.getData()!=null)finishExport(data.getData());else pendingExportFile().delete();
         }
         if(request==702&&result==RESULT_OK&&data!=null&&data.getData()!=null){
             final android.net.Uri uri=data.getData();new Thread(()->{

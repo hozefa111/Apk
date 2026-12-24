@@ -264,6 +264,8 @@ public final class NativeImageShare {
         try {
             File dir=new File(activity.getCacheDir(),"share");
             if(!dir.exists()&&!dir.mkdirs())throw new IOException("Could not create image folder");
+            // Shared images are temporary; receiving apps have long copied day-old ones.
+            File[] old=dir.listFiles();if(old!=null)for(File image:old)if(System.currentTimeMillis()-image.lastModified()>86400000L)image.delete();
             File file=new File(dir,"3patti-"+System.nanoTime()+".png");
             try(FileOutputStream output=new FileOutputStream(file)){
                 if(!bitmap.compress(Bitmap.CompressFormat.PNG,100,output))

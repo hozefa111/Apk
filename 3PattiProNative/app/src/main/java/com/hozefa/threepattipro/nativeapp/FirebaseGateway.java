@@ -1007,6 +1007,7 @@ public final class FirebaseGateway {
     }
     private String fingerprint(){return new TreeMap<>(versions).toString();}
     public String backupFingerprint(){return fingerprint();}
+    static final int RECOVERY_COPIES=20;
     private void preserveBackup()throws Exception{
         JSONObject backup=new JSONObject().put("format","3patti-firestore-v1").put("project",project)
             .put("exportedAt",Instant.now().toString()).put("documents",new JSONArray(rawDocuments.values()));
@@ -1014,6 +1015,9 @@ public final class FirebaseGateway {
         File target=new File(folder,"backup-"+System.currentTimeMillis()+"-"+UUID.randomUUID()+".json");
         byte[] bytes=backup.toString().getBytes(StandardCharsets.UTF_8);BackupArchive.validate(bytes,project);
         atomicSave(new android.util.AtomicFile(target),bytes);
+        // Each copy holds the whole table. Keep the newest ones instead of filling the phone.
+        File[] saved=folder.listFiles((dir,name)->name.startsWith("backup-")&&name.endsWith(".json"));
+        if(saved!=null&&saved.length>RECOVERY_COPIES){Arrays.sort(saved,Comparator.comparing(File::getName).reversed());for(int i=RECOVERY_COPIES;i<saved.length;i++)saved[i].delete();}
     }
     private android.util.AtomicFile bulkFile(){return new android.util.AtomicFile(new File(context.getFilesDir(),"pending-data-operation.json"));}
     private static void atomicSave(android.util.AtomicFile file,byte[] bytes)throws IOException{

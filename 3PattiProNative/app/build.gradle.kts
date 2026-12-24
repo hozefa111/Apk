@@ -16,8 +16,8 @@ android {
         buildConfigField("int", "FIRESTORE_PAGE_SIZE", (providers.gradleProperty("firebasePageSize").orNull ?: "150").also {
             require(it.toInt() in 2..500) { "firebasePageSize must be 2–500" }
         })
-        versionCode = 55
-        versionName = "2.7.34"
+        versionCode = 56
+        versionName = "2.7.35"
     }
     testBuildType = "sandbox"
     buildFeatures { buildConfig = true }
