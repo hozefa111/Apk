@@ -86,7 +86,7 @@ public class NativeQuotaTest {
                 try{java.lang.reflect.Field api=MainActivity.class.getDeclaredField("api");api.setAccessible(true);((FirebaseGateway)api.get(a)).stop();java.lang.reflect.Field data=MainActivity.class.getDeclaredField("hasData");data.setAccessible(true);data.setBoolean(a,false);}catch(Exception e){throw new AssertionError(e);}
                 a.syncState(false);a.syncProblem("Firebase request limit reached. Sync is paused; retry is automatic.",System.currentTimeMillis()+120000,true);
             });
-            onView(withText("Your table has not loaded yet")).check(matches(isDisplayed()));onView(withText("♠  Loading your table…")).check(doesNotExist());capture("22-quota-no-cache");
+            onView(withText("Your table has not loaded yet")).check(matches(isDisplayed()));onView(withText("Loading your table…")).check(doesNotExist());capture("22-quota-no-cache");
             scenario.onActivity(a->{a.dataUpdated(new ArrayList<>(Arrays.asList(FirebaseGateway.map("id","quota-demo","name","Offline synthetic player","active",true))),new ArrayList<>(),new ArrayList<>());a.syncProblem("Firebase request limit reached. Sync is paused; retry is automatic.",System.currentTimeMillis()+120000,true);});
             onView(withText("Showing the last saved table. Changes are disabled until live sync returns.")).check(matches(isDisplayed()));onView(withText("Table Status")).check(matches(isDisplayed()));capture("23-quota-cached-table");
             scenario.onActivity(a->{a.syncProblem(null,0,false);a.syncState(true);});onView(withText("Sync paused · Firebase limit")).check(doesNotExist());

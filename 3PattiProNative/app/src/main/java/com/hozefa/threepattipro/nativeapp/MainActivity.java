@@ -603,7 +603,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
             gap(content,24);content.addView(text("Your table has not loaded yet",20,GOLD,true));gap(content,12);
             content.addView(text("This connection error does not delete your points. A fresh install needs one successful connection before an offline table is available. You can leave this screen; the app will retry while open.",14,MUTED,false));
         }else if(!hasData && tab!=3 && tab<6) {
-            gap(content,80);content.addView(text("♠  Loading your table…",20,GOLD,true));
+            gap(content,80);TextView loadingTitle=text("Loading your table…",20,GOLD,true);leadingIcon(loadingTitle,R.drawable.ic_spade,20,GOLD);content.addView(loadingTitle);
             gap(content,16);syncProgressView=text(syncProgress,13,MUTED,false);content.addView(syncProgressView);
             for(int i=0;i<3;i++){gap(content,16);View skeleton=new View(this);skeleton.setBackground(shape(PANEL2,16,0));content.addView(skeleton,lp(-1,64));motion.loading(skeleton);}
         } else {
