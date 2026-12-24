@@ -138,7 +138,7 @@ public final class NativeImageShare {
                 int start=page*perPage,count=Math.min(perPage,rows.size()-start);
                 int details=255,scores=94+count*75;
                 Art card=new Art(370+details+scores+125);
-                card.header(pages>1?"Round Result  ·  "+(page+1)+"/"+pages:"Round Result","📅  "+date);
+                card.header(pages>1?"Round Result  ·  "+(page+1)+"/"+pages:"Round Result",""+date);
                 int t=card.y;card.sectionStart("ROUND DETAILS",details);
                 card.draw("♛  Hukum: "+hukum,PAD+32,t+105,32,WHITE,true,Paint.Align.LEFT,530);
                 boolean victory="win".equals(result);
@@ -146,7 +146,7 @@ public final class NativeImageShare {
                 card.draw(victory?"HUKUM WIN ✓":"HUKUM LOSE ✕",RIGHT-149,t+108,26,
                         victory?GREEN:RED,true,Paint.Align.CENTER,225);
                 card.line(PAD+32,t+152,RIGHT-32,LINE);
-                card.draw("💰  Bid",PAD+32,t+203,28,WHITE,false,Paint.Align.LEFT,450);
+                card.draw("Bid",PAD+32,t+203,28,WHITE,false,Paint.Align.LEFT,450);
                 card.draw(bid+" points",RIGHT-32,t+203,28,GOLD,true,Paint.Align.RIGHT,280);
                 card.y=t+details+25;
                 t=card.y;card.sectionStart("SCORE CHANGES  •  "+rows.size()+" PLAYERS",scores);
@@ -180,13 +180,13 @@ public final class NativeImageShare {
                 int section=90+count*105;
                 Art card=new Art(370+section+135);
                 card.header(pages>1?"Rankings  ·  "+(page+1)+"/"+pages:"Rankings",
-                        "📅  "+filter);
+                        ""+filter);
                 int t=card.y;
                 card.sectionStart("LEADERBOARD  •  "+rows.size()+" PLAYERS",section);
                 for(int i=0;i<count;i++){
                     RankRow r=rows.get(start+i);
                     int at=t+100+i*105,position=start+i;
-                    String medal=position==0?"🥇":position==1?"🥈":position==2?"🥉":"#"+(position+1);
+                    String medal="#"+(position+1);
                     card.draw(medal+"  "+r.name,PAD+32,at,31,WHITE,true,Paint.Align.LEFT,550);
                     card.draw(score(r.score),RIGHT-32,at,32,r.score>=0?GREEN:RED,true,Paint.Align.RIGHT,215);
                     card.draw(r.rounds+"R    "+r.wins+"W/"+r.losses+"L     ♛"+r.hukum+"    ◆"+r.partners,
@@ -230,9 +230,9 @@ public final class NativeImageShare {
                 int awardsHeight=awardCount==0?0:85+awardCount*105;
                 int rankHeight=90+rankCount*86;
                 Art card=new Art(370+awardsHeight+rankHeight+155);
-                card.header(page==0?"Session Summary":"Session Summary  •  Page "+(page+1),"📅  "+date);
+                card.header(page==0?"Session Summary":"Session Summary  •  Page "+(page+1),""+date);
                 if(awardCount>0){
-                    int at=card.y;card.sectionStart("🏆  SESSION AWARDS",awardsHeight);
+                    int at=card.y;card.sectionStart("SESSION AWARDS",awardsHeight);
                     for(int i=0;i<awardCount;i++){
                         AwardRow award=awards.get(awardPosition+i);
                         int top=at+80+i*105;
@@ -242,11 +242,11 @@ public final class NativeImageShare {
                     card.y=at+awardsHeight+26;
                 }
                 int at=card.y;
-                card.sectionStart("🏆  LEADERBOARD  •  "+ranked.size()+" PLAYERS",rankHeight);
+                card.sectionStart("LEADERBOARD  •  "+ranked.size()+" PLAYERS",rankHeight);
                 for(int i=0;i<rankCount;i++){
                     RankRow person=ranked.get(rankPosition+i);
                     int top=at+105+i*86,position=rankPosition+i;
-                    String prefix=position==0?"🥇":position==1?"🥈":position==2?"🥉":"#"+(position+1);
+                    String prefix="#"+(position+1);
                     card.draw(prefix+"  "+person.name,PAD+35,top,29,WHITE,true,Paint.Align.LEFT,530);
                     card.draw(score(person.score),RIGHT-33,top,29,
                             person.score>=0?GREEN:RED,true,Paint.Align.RIGHT,225);

@@ -102,12 +102,14 @@ final class DialogUi {
         }
         int width=Math.round(c.getResources().getDisplayMetrics().widthPixels*.94f)-dp(c,32);
         if(bar!=null&&required>width&&count>1){
-            bar.setOrientation(LinearLayout.VERTICAL);bar.setGravity(Gravity.END);bar.setPadding(dp(c,10),dp(c,4),dp(c,10),dp(c,8));
-            bar.setMinimumHeight(dp(c,count*48+12));
+            // Equal shares in one row. A stacked bar lost its lower buttons on Android 15 with large text.
+            bar.setPadding(dp(c,8),dp(c,4),dp(c,8),dp(c,8));
             for(int i=0;i<bar.getChildCount();i++){
                 View child=bar.getChildAt(i);
-                if(child instanceof Button&&child.getVisibility()==View.VISIBLE)child.setLayoutParams(new LinearLayout.LayoutParams(-1,-2));
-                else if(!(child instanceof Button))child.setVisibility(View.GONE);
+                if(child instanceof Button&&child.getVisibility()==View.VISIBLE){
+                    Button button=(Button)child;button.setPadding(dp(c,4),dp(c,6),dp(c,4),dp(c,6));button.setMinWidth(0);button.setMinimumWidth(0);button.setGravity(Gravity.CENTER);
+                    child.setLayoutParams(new LinearLayout.LayoutParams(0,-2,Math.max(1f,button.getPaint().measureText(button.getText().toString()))));
+                }else if(!(child instanceof Button))child.setVisibility(View.GONE);
             }
         }
         ListView list=dialog.getListView();if(list!=null){list.setDivider(new android.graphics.drawable.ColorDrawable(BORDER));list.setDividerHeight(dp(c,1));}

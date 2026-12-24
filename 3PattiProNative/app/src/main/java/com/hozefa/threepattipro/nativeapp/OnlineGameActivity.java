@@ -32,7 +32,7 @@ public final class OnlineGameActivity extends Activity {
  }};
  @Override public void onCreate(Bundle saved){super.onCreate(saved);
   LinearLayout layout=new LinearLayout(this);layout.setOrientation(LinearLayout.VERTICAL);layout.setBackgroundColor(Color.rgb(8,20,15));
-  back=new Button(this);back.setText("‹  3 Patti PRO");back.setOnClickListener(v->handleTableBack());layout.addView(back);
+  back=new Button(this);back.setText("‹  3 Patti PRO");back.setAllCaps(false);back.setTextColor(Color.rgb(255,214,108));back.setBackgroundColor(Color.TRANSPARENT);back.setStateListAnimator(null);back.setOnClickListener(v->handleTableBack());layout.addView(back);
   if(android.os.Build.VERSION.SDK_INT>=33){systemBack=this::handleTableBack;getOnBackInvokedDispatcher().registerOnBackInvokedCallback(0,systemBack);}
   status=new TextView(this);status.setTextColor(Color.WHITE);status.setPadding(20,8,20,8);status.setText("Connecting securely…");layout.addView(status);
   openedAt=android.os.SystemClock.elapsedRealtime();
