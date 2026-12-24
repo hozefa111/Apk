@@ -576,7 +576,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
             LinearLayout banner=panel();
             banner.addView(text(quotaPaused?"Paused · Daily limit reached":"No connection",16,GOLD,true));gap(banner,10);
             banner.addView(text(syncProblem+retryDescription(),13,MUTED,false));
-            if(hasData){gap(banner,8);banner.addView(text("You can look at the saved scores. Changes work again once you are connected.",13,WHITE,false));}
+            if(hasData){gap(banner,8);banner.addView(text("You can look at the saved scores, but not change them until then.",13,WHITE,false));}
             syncBannerSlot.addView(banner);gap(syncBannerSlot,14);
         }
     }
@@ -1866,7 +1866,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         password.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
         form.addView(password,lp(-1,54));
         final AlertDialog dialog=new MotionDialogBuilder(this,motion).setTitle("3 Patti PRO · Admin Login")
-                .setMessage("Use the same email and password as your existing web app.")
+                .setMessage("Use your admin email and password.")
                 .setView(form).setNegativeButton("Cancel",null).setPositiveButton("Login",null).create();
         authDialog=dialog;
         dialog.setOnDismissListener(v->{if(authDialog==dialog)authDialog=null;});
@@ -2188,7 +2188,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
                 gap(content,12);content.addView(button("Stop the interrupted change",false,()->new MotionDialogBuilder(this,motion).setTitle("Stop this change?").setMessage("What is already done stays done. Only the rest is stopped. Save the last automatic backup first, so nothing gets lost.").setNegativeButton("Go back",null).setPositiveButton("Stop it",(d,w)->api.abandonBulkOperation()).show()));
             }
             gap(content,12);content.addView(button("Restore a backup",false,()->{Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT);intent.addCategory(Intent.CATEGORY_OPENABLE);intent.setType("application/json");startActivityForResult(intent,702);}));
-            gap(content,12);content.addView(button("Clear all rounds and sessions",false,this::clearHistoryDialog));
+            deleteMany("Clear all rounds and sessions",this::clearHistoryDialog);
         }
         gap(content,20);content.addView(text("3 Patti PRO\nYour players, scores and game sessions",12,MUTED,false));
     }

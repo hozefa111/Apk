@@ -88,7 +88,7 @@ public class NativeQuotaTest {
             });
             onView(withText("Your table has not loaded yet")).check(matches(isDisplayed()));onView(withText("Loading your table…")).check(doesNotExist());capture("22-quota-no-cache");
             scenario.onActivity(a->{a.dataUpdated(new ArrayList<>(Arrays.asList(FirebaseGateway.map("id","quota-demo","name","Offline synthetic player","active",true))),new ArrayList<>(),new ArrayList<>());a.syncProblem("Firebase request limit reached. Sync is paused; retry is automatic.",System.currentTimeMillis()+120000,true);});
-            onView(withText("You can look at the saved scores. Changes work again once you are connected.")).check(matches(isDisplayed()));onView(withText("Table Status")).check(matches(isDisplayed()));capture("23-quota-cached-table");
+            onView(withText("You can look at the saved scores, but not change them until then.")).check(matches(isDisplayed()));onView(withText("Table Status")).check(matches(isDisplayed()));capture("23-quota-cached-table");
             scenario.onActivity(a->{a.syncProblem(null,0,false);a.syncState(true);});onView(withText("Paused · Daily limit reached")).check(doesNotExist());
         }
     }
