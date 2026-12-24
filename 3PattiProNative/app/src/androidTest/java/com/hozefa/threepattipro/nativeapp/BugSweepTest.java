@@ -40,6 +40,16 @@ public class BugSweepTest {
             });
         }
     }
+    @Test public void adminCanOpenRoundEditorAndReviewCorrectedPoints(){
+        Map<String,Object> round=FirebaseGateway.map("id","r","type","hukum","source","manual","timestamp","2026-01-01T00:00:00Z","_updateTime","sdk1:test","bid",155,"hukumId","a","hukumName","Player a","partnerIds",Arrays.asList("b"),"partnerNames",Arrays.asList("Player b"),"nonPartnerIds",Arrays.asList("c"),"nonPartnerNames",Arrays.asList("Player c"),"playerIds",Arrays.asList("a","b","c"),"result","win","scoreChanges",new HashMap<>(ScoreRules.calculate(Arrays.asList("a","b","c"),155,"a",Arrays.asList("b"),"win")));
+        try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
+            scenario.onActivity(a->{offline(a);a.dataUpdated(roster(null),new ArrayList<>(Collections.singletonList(round)),new ArrayList<>());set(a,"loggedIn",true);call(a,"roundActions",new Class<?>[]{Map.class},round);});
+            androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withText("Edit round")).inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog()).perform(androidx.test.espresso.action.ViewActions.click());
+            androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withText("Hukum Lose")).inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog()).perform(androidx.test.espresso.action.ViewActions.scrollTo(),androidx.test.espresso.action.ViewActions.click());
+            androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withText("Review changes")).inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog()).perform(androidx.test.espresso.action.ViewActions.click());
+            androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withText(org.hamcrest.CoreMatchers.containsString("Player a: -465"))).inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog()).check(androidx.test.espresso.assertion.ViewAssertions.matches(androidx.test.espresso.matcher.ViewMatchers.isDisplayed()));
+        }
+    }
     @Test public void restoredSessionIsVisibleAgain(){
         try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
             scenario.onActivity(a->{

@@ -278,12 +278,47 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         super.onResume();resumed=true;clock.removeCallbacks(tick);clock.post(tick);if(settings.getBoolean("online_sign_in_requested",false)){settings.edit().remove("online_sign_in_requested").apply();clock.post(this::loginDialog);}applyScoreboardWake();if(voiceGuide!=null)voiceGuide.resume();motion.resume();motionEvents.invalidate();if((hasData||ranksSessions)&&(tab==0||tab==3||tab==10||tab==11))render(false);if(api!=null)api.setForeground(true);
         if(tab==7&&analyticsCache!=null&&!Objects.equals(analyticsRenderedKey,analyticsCacheKey))render(false);
         if(launchReveal){launchReveal=false;motion.enter(root,0);}
+        if(!BuildConfig.USE_EMULATORS&&System.currentTimeMillis()-settings.getLong("update_checked_at",0)>86400000L)checkForUpdate(false);
         if(!onlinePrepared){onlinePrepared=true;clock.postDelayed(this::prepareOnlineTable,2500);}
         if(deferredRoundResult!=null){Map<String,Object> result=deferredRoundResult;deferredRoundResult=null;showRoundSaved(result,false);}
         if(deferredSessionSummary!=null){Map<String,Object> result=deferredSessionSummary;deferredSessionSummary=null;showSessionSummary(result,false);}
     }
     @Override protected void onPause(){clock.removeCallbacks(tick);if(sessionScores!=null)sessionScores.pause();sessionScreenVisible=false;if(sessionPicker!=null)sessionPicker.dismiss();clock.removeCallbacks(clearScoreboardMoves);scoreboardMoves.clear();scoreboardLeaderChanged=false;getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);if(voiceGuide!=null)voiceGuide.pause();if(api!=null)api.setForeground(false);resumed=false;sessionStartRevealUntil=0;motionEvents.invalidate();if(motion!=null)motion.pause();persistDraft();super.onPause();}
     MotionEngine motionEngine(){return motion;}
+    private AppUpdate availableUpdate(){
+        String version=settings.getString("update_version",""),url=settings.getString("update_url","");
+        return AppUpdate.trusted(url)&&AppUpdate.newer(version,BuildConfig.VERSION_NAME)?new AppUpdate(version,url):null;
+    }
+    private boolean checkingUpdate;
+    /** Reads the public release list. The download and install stay in Android's own, visible hands. */
+    private void checkForUpdate(boolean asked){
+        if(checkingUpdate)return;checkingUpdate=true;
+        new Thread(()->{
+            AppUpdate found=null;boolean reached=false;
+            try{
+                java.net.HttpURLConnection http=(java.net.HttpURLConnection)new java.net.URL(AppUpdate.RELEASES).openConnection();
+                http.setConnectTimeout(10000);http.setReadTimeout(10000);http.setRequestProperty("Accept","application/vnd.github+json");
+                try(java.io.InputStream in=http.getInputStream();java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream()){
+                    byte[] buffer=new byte[8192];int n;while((n=in.read(buffer))!=-1){if(out.size()+n>4_000_000)throw new java.io.IOException("Too large");out.write(buffer,0,n);}
+                    found=AppUpdate.newest(out.toString("UTF-8"),BuildConfig.VERSION_NAME);reached=true;
+                }finally{http.disconnect();}
+            }catch(Exception offline){/* An update check must never disturb the game. */}
+            final AppUpdate update=found;final boolean ok=reached;
+            runOnUiThread(()->{
+                checkingUpdate=false;if(isFinishing()||isDestroyed())return;
+                if(ok)settings.edit().putLong("update_checked_at",System.currentTimeMillis()).putString("update_version",update==null?"":update.version).putString("update_url",update==null?"":update.url).apply();
+                if(asked){if(!ok)notice("Could not check for updates. Check your connection.");else if(update==null)notice("You have the latest version");else offerUpdate(update);}
+                if(ok&&resumed&&(asked&&tab==9||tab==0&&update!=null))render(false);
+            });
+        },"update-check").start();
+    }
+    private void offerUpdate(AppUpdate update){
+        new MotionDialogBuilder(this,motion).setTitle("Update to v"+update.version+"?").setMessage("You have v"+BuildConfig.VERSION_NAME+". Your browser will download the new APK from the official release page. Open it to install over this app; your scores and login stay.")
+            .setNegativeButton("Later",null).setPositiveButton("Download",(d,w)->{
+                try{startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(update.url)));}
+                catch(android.content.ActivityNotFoundException missing){notice("No browser is available to download the update.");}
+            }).show();
+    }
     private static boolean onlinePrepared;
     /** Loads Android's WebView library off the UI thread, so the first Play Online tap does not wait for it. */
     private void prepareOnlineTable(){
@@ -617,6 +652,8 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
     }
     private void home() {
         title(content,"Table Status","3 Patti PRO · Live Game Dashboard");
+        AppUpdate update=availableUpdate();
+        if(update!=null){content.addView(button("⬇  Update available · v"+update.version,true,()->offerUpdate(update)));gap(content,16);}
         LinearLayout onlineCard=panel();
         onlineCard.setBackground(gradient(0xFF234C36,0xFF10271F,22));
         onlineCard.addView(text("♠  PLAY ONLINE  ↗",23,GOLD,true));
@@ -1240,13 +1277,56 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         return AdvancedAnalytics.historicalName(round,pid);
     }
     private void roundActions(Map<String,Object> round) {
+        final AlertDialog[] shown={null};View details=roundDetailBody(round,false);
+        if(loggedIn&&RoundEdit.allowed(round)){
+            LinearLayout body=(LinearLayout)((ViewGroup)details).getChildAt(0);
+            TextView edit=button("Edit round",false,()->{if(shown[0]!=null)shown[0].dismiss();editRound(round);});
+            LinearLayout.LayoutParams space=lp(-1,-2);space.bottomMargin=dp(10);body.addView(edit,0,space);
+        }
         AlertDialog.Builder dialog=new MotionDialogBuilder(this,motion)
                 .setTitle("Round · "+when(round.get("timestamp")))
-                .setView(roundDetailBody(round,false))
+                .setView(details)
                 .setPositiveButton("Details",(d,w)->roundDetails(round))
                 .setNeutralButton("Share Image",(d,w)->shareRound(round));
         if(loggedIn&&!"online".equals(str(round,"source")))dialog.setNegativeButton("Delete",(d,w)->confirmRemove("rounds",round,"round"));
         else dialog.setNegativeButton("Close",null);
+        shown[0]=dialog.show();
+    }
+    private void editRound(Map<String,Object> round){
+        if(!loggedIn||busy)return;
+        final RoundEdit edit=new RoundEdit(round);final LinearLayout body=DialogUi.body(this);final android.widget.ScrollView scroller=DialogUi.scroll(this,body);
+        final AlertDialog dialog=new MotionDialogBuilder(this,motion).setTitle("Edit round").setView(scroller).setNegativeButton("Cancel",null).setPositiveButton("Review changes",null).create();
+        final Runnable[] draw={null};
+        draw[0]=()->{
+            int y=scroller.getScrollY();body.removeAllViews();
+            body.addView(DialogUi.text(this,when(round.get("timestamp"))+" · Players and time stay the same",12,MUTED,false));
+            DialogUi.heading(body,"BID");LinearLayout bids=row();
+            bids.addView(button("− 5",false,()->{edit.changeBid(-5);draw[0].run();}),new LinearLayout.LayoutParams(0,-2,1));
+            TextView amount=text(String.valueOf(edit.bid),22,GOLD,true);amount.setGravity(Gravity.CENTER);bids.addView(amount,new LinearLayout.LayoutParams(0,-2,1));
+            bids.addView(button("+ 5",false,()->{edit.changeBid(5);draw[0].run();}),new LinearLayout.LayoutParams(0,-2,1));body.addView(bids);
+            DialogUi.heading(body,"HUKUM");
+            for(String pid:edit.players){TextView pick=chip(roundName(round,pid),pid.equals(edit.hukum),true,()->{edit.chooseHukum(pid);draw[0].run();});pick.setContentDescription("Edit Hukum "+roundName(round,pid));body.addView(pick,spacedRow(6));}
+            DialogUi.heading(body,"PARTNERS");
+            for(String pid:edit.players)if(!pid.equals(edit.hukum)){TextView pick=chip(roundName(round,pid),edit.partners.contains(pid),false,()->{edit.togglePartner(pid);draw[0].run();});pick.setContentDescription("Edit Partner "+roundName(round,pid));body.addView(pick,spacedRow(6));}
+            DialogUi.heading(body,"RESULT");
+            for(String result:new String[]{"win","loss"})body.addView(chip("win".equals(result)?"Hukum Win":"Hukum Lose",result.equals(edit.result),false,()->{edit.result=result;draw[0].run();}),spacedRow(6));
+            Map<String,Integer> scores=edit.scores();
+            if(scores==null)body.addView(text("Choose at least one partner and leave at least one opponent.",13,RED,false));
+            else{DialogUi.heading(body,"POINTS · SAVED → NEW");for(String pid:edit.players)line(body,roundName(round,pid),ScoreboardModel.points(edit.before(pid))+" → "+ScoreboardModel.points(scores.get(pid)),scores.get(pid)==edit.before(pid)?MUTED:GOLD);}
+            android.widget.Button review=dialog.getButton(AlertDialog.BUTTON_POSITIVE);if(review!=null)review.setEnabled(scores!=null&&edit.changed());
+            scroller.post(()->scroller.scrollTo(0,y));
+        };
+        dialog.setOnShowListener(d->{
+            draw[0].run();
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+                Map<String,Integer> scores=edit.scores();if(scores==null||!edit.changed())return;
+                StringBuilder message=new StringBuilder("Lifetime points and rankings will change:\n");
+                for(String pid:edit.players){long change=scores.get(pid)-edit.before(pid);if(change!=0)message.append("\n").append(roundName(round,pid)).append(": ").append(ScoreboardModel.points(change));}
+                message.append("\n\nA recovery backup is saved on this device first.");
+                new MotionDialogBuilder(this,motion).setTitle("Save corrected round?").setMessage(message.toString()).setNegativeButton("Go back",null)
+                    .setPositiveButton("Save correction",(d2,w)->{dialog.dismiss();api.editRound(id(round),edit.fields(pid->roundName(round,pid)),str(round,"_updateTime"));}).show();
+            });
+        });
         dialog.show();
     }
     private void roundPage() {
@@ -2062,7 +2142,8 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
     private void settingsPage(){
         shownPendingBulk=api!=null&&api.hasPendingBulkOperation();
         title(content,"Settings","Your preferences and data safety");
-        LinearLayout info=panel();line(info,"Account",loggedIn?"Admin":"Visitor",loggedIn?GREEN:MUTED);line(info,"Connection",liveConnected?"Live":"Offline",liveConnected?GREEN:RED);content.addView(info);gap(content,14);
+        LinearLayout info=panel();line(info,"Account",loggedIn?"Admin":"Visitor",loggedIn?GREEN:MUTED);line(info,"Connection",liveConnected?"Live":"Offline",liveConnected?GREEN:RED);line(info,"App version","v"+BuildConfig.VERSION_NAME,WHITE);content.addView(info);gap(content,14);
+        AppUpdate ready=availableUpdate();content.addView(button(ready==null?"Check for updates":"⬇  Update available · v"+ready.version,ready!=null,()->checkForUpdate(true)));gap(content,14);
         content.addView(button(loggedIn?"Log out":"Admin login",false,loggedIn?this::confirmLogout:this::loginDialog));gap(content,14);
         android.widget.Switch compact=new android.widget.Switch(this);compact.setText("Compact round history");compact.setTextColor(WHITE);compact.setMinHeight(dp(56));compact.setChecked(settings.getBoolean("compact",false));compact.setOnCheckedChangeListener((v,b)->settings.edit().putBoolean("compact",b).apply());content.addView(compact);
         content.addView(button("Appearance · "+settings.getString("appearance","gold"),false,()->new MotionDialogBuilder(this,motion).setTitle("Appearance").setItems(new String[]{"Gold","Emerald","Midnight"},(d,w)->{int previous=BG;settings.edit().putString("appearance",new String[]{"gold","emerald","midnight"}[w]).apply();applyAppearance();buildShell();motion.theme(root,previous,BG);}).show()));gap(content,12);

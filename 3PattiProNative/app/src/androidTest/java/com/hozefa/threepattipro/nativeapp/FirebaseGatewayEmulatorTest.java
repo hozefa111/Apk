@@ -215,6 +215,23 @@ public class FirebaseGatewayEmulatorTest {
         await(()->notice.get().startsWith("Not saved:"));
         assertEquals("other-client",request("GET","/players/a",null).getJSONObject("fields").getJSONObject("externalMarker").getString("stringValue"));
     }
+    @Test public void editedRoundReplacesScoresKeepsTimeAndRejectsStaleVersion()throws Exception{
+        String id="edit-"+UUID.randomUUID();Map<String,Integer> first=ScoreRules.calculate(Arrays.asList("a","b","c"),155,"a",Arrays.asList("b"),"win");
+        Map<String,Object> body=FirebaseGateway.map("type","hukum","timestamp",FirebaseGateway.now(),"bid",155,"hukumId","a","hukumName","Player a","partnerIds",Arrays.asList("b"),"partnerNames",Arrays.asList("Player b"),"nonPartnerIds",Arrays.asList("c"),"nonPartnerNames",Arrays.asList("Player c"),"playerIds",Arrays.asList("a","b","c"),"result","win","scoreChanges",new HashMap<>(first));
+        CountDownLatch saved=new CountDownLatch(1);ready(()->gateway.addRoundWithId(id,body,saved::countDown,()->callbackFailed(notice.get())));completed(saved,"round to edit");
+        await(()->rounds.get().stream().anyMatch(r->id.equals(r.get("id")))&&live.get()&&!busy.get());
+        try{
+            Map<String,Object> row=rounds.get().stream().filter(r->id.equals(r.get("id"))).findFirst().get();int before=scoreA();String version=String.valueOf(row.get("_updateTime"));
+            assertTrue(RoundEdit.allowed(row));RoundEdit edit=new RoundEdit(row);edit.chooseHukum("b");edit.togglePartner("c");edit.result="loss";edit.changeBid(5);
+            notice.set("");ready(()->gateway.editRound(id,edit.fields(p->"Player "+p),version));await(()->"Round updated".equals(notice.get())&&live.get()&&!busy.get());
+            Map<String,Object> next=rounds.get().stream().filter(r->id.equals(r.get("id"))).findFirst().get();
+            assertEquals(row.get("timestamp"),next.get("timestamp"));assertEquals(row.get("playerIds"),next.get("playerIds"));assertEquals("b",next.get("hukumId"));
+            Map<?,?> scores=(Map<?,?>)next.get("scoreChanges");assertEquals(3,scores.size());for(Map.Entry<String,Integer> e:edit.scores().entrySet())assertEquals(e.getValue().longValue(),((Number)scores.get(e.getKey())).longValue());
+            assertEquals(before-310+160,scoreA());
+            notice.set("");ready(()->gateway.editRound(id,edit.fields(p->"Stale "+p),version));await(()->notice.get().startsWith("Not saved:"));
+            assertEquals("Player b",request("GET","/rounds/"+id,null).getJSONObject("fields").getJSONObject("hukumName").getString("stringValue"));
+        }finally{await(()->live.get()&&!busy.get());ready(()->gateway.deleteDocument("rounds",id,"Edited round removed"));await(()->rounds.get().stream().noneMatch(r->id.equals(r.get("id"))));}
+    }
     @Test public void staleVersionCannotOverwriteNewerEdit()throws Exception{
         Map<String,Object> player=players.get().stream().filter(p->"a".equals(p.get("id"))).findFirst().get();String oldVersion=String.valueOf(player.get("_updateTime"));
         CountDownLatch first=new CountDownLatch(1);

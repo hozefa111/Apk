@@ -850,6 +850,15 @@ public final class FirebaseGateway {
             commit(new JSONArray().put(deletion));
         });
     }
+    /** Version-checked correction of one round, with a recovery copy of the table first. */
+    public void editRound(String id,Map<String,Object> fields,String expectedVersion){
+        final Map<String,String> expected=Collections.singletonMap("rounds/"+id,expectedVersion);
+        write("Round updated",token->{
+            JSONObject update=updateWrite("rounds",id,fields,precondition(expected,"rounds/"+id),true);
+            preserveBackup();
+            commit(new JSONArray().put(update));
+        });
+    }
     /** Metadata and destructive session actions share server-side authority. */
     private JSONObject sessionRequest(Map<String,Object> session,String action,String name,String token,JSONObject preview)throws Exception{
         return sessionRequest(session,action,name,token,preview,UUID.randomUUID().toString());
