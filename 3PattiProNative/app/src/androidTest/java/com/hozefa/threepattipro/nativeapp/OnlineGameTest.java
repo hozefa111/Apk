@@ -56,6 +56,21 @@ public class OnlineGameTest {
   js(s,"auth.onAuthStateChanged(()=>setTimeout(()=>window.authSettled=true,300));0");until("Initial sign-in state",15000,()->"true".equals(js(s,"window.authSettled===true")));
   assertEquals("true",js(s,"(()=>{let n=0;const now=Date.now();let r=KaliRules.create({id:'back_fixture',code:'ABCDEFGH',uid:'owner',playerId:'profile',name:'Owner',mode:4},now);for(let seat=2;seat<=4;seat++)r=KaliRules.command(r,'owner',{type:'bot',seat,botId:'bot_'+seat},now,k=>(n++)%k);r=KaliRules.command(r,'owner',{type:'ready'},now,k=>(n++)%k);clearCollection();window.KALI_NATIVE_PENDING=false;user={uid:'owner',getIdToken:async()=>''};room=KaliRules.publicState(r);previous=room;own=KaliRules.privateState(r,'owner');connectionReady=true;reduced=true;error='';screen='room';subscribedRoomId=room.id;renderNow();return !!document.querySelector('.hand-card');})()"));
  }
+ /** Practice is played on the phone alone: it must work while the app cannot sign in at all. */
+ @Test public void practicePlaysAWholeHandWithoutTheServerAndBackKeepsIt()throws Exception{needsWebView();
+  try(ActivityScenario<OnlineGameActivity> s=ActivityScenario.launch(OnlineGameActivity.class)){try{
+   until("Bundled table loaded",45000,()->"true".equals(js(s,"typeof renderNow==='function'&&!!document.querySelector('[data-action=\"practice-4\"]')")));
+   js(s,"rememberSolo(null);reduced=true;window.KALI_NATIVE_PENDING=true;renderNow();document.querySelector('[data-action=\"practice-4\"]').click()");
+   until("Cards are dealt",15000,()->"true".equals(js(s,"!!solo&&own.cards.length===10&&document.querySelectorAll('.hand-card').length===10")));
+   java.util.concurrent.atomic.AtomicBoolean hidden=new java.util.concurrent.atomic.AtomicBoolean();java.lang.reflect.Field line=OnlineGameActivity.class.getDeclaredField("status");line.setAccessible(true);
+   until("The connection line is hidden",10000,()->{onlineUi(a->{try{hidden.set(((View)line.get(a)).getVisibility()==View.GONE);}catch(IllegalAccessException e){throw new AssertionError(e);}});return hidden.get();});
+   js(s,"window.player=setInterval(()=>{if(!solo||!R.active(solo))return;if(showingPlayback())clearCollection();else if(solo.hand.turn===SOLO_ME)command(KaliBot.decide(R.publicState(solo),SOLO_ME,own.cards));},60);0");
+   until("A whole hand is played",120000,()->"1".equals(js(s,"solo?solo.completed:0")));js(s,"clearInterval(window.player);clearCollection();renderNow();0");
+   assertEquals("250",js(s,"Object.values(room.lastResult.captured).reduce((a,b)=>a+b,0)"));
+   onlineUi(OnlineGameActivity::onBackPressed);until("Back shows the start page",10000,()->"true".equals(js(s,"!room&&!solo&&!!document.querySelector('.practice-continue')")));
+   onlineUi(a->assertFalse("Back must not close Play Online",a.isFinishing()));js(s,"rememberSolo(null);0");
+  }finally{quiesceAndFinish();}}
+ }
  @Test public void backAsksBeforeLeavingARunningHandAndTheScreenStaysOn()throws Exception{needsWebView();
   try(ActivityScenario<OnlineGameActivity> s=ActivityScenario.launch(OnlineGameActivity.class)){
    java.util.concurrent.atomic.AtomicBoolean seen=new java.util.concurrent.atomic.AtomicBoolean();

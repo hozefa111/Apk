@@ -28,8 +28,18 @@ public final class OnlineGameActivity extends Activity {
  private final Runnable retrySignIn=this::exchange;
  // The page knows when it needs the screen: a phone that falls asleep drops its seat.
  private final Runnable keepAwake=new Runnable(){@Override public void run(){
-  if(web==null||!visible)return;web.evaluateJavascript("!!(window.kaliKeepAwake&&window.kaliKeepAwake())",wanted->{if(web!=null)web.setKeepScreenOn("true".equals(wanted));});ui.postDelayed(this,3000);
+  if(web==null||!visible)return;
+  web.evaluateJavascript("(window.kaliKeepAwake&&window.kaliKeepAwake()?1:0)+(window.kaliPractice&&window.kaliPractice()?2:0)",answer->{
+   if(web==null)return;int page;try{page=Integer.parseInt(answer);}catch(NumberFormatException loading){page=0;}
+   web.setKeepScreenOn((page&1)!=0);showPractice((page&2)!=0);
+  });ui.postDelayed(this,signedIn?3000:1000);
  }};
+ private boolean practice;
+ /** Practice runs on the phone alone, so "No connection" above its table would only confuse. */
+ private void showPractice(boolean on){
+  if(practice==on)return;practice=on;if(signedIn)return;
+  int shown=on?android.view.View.GONE:android.view.View.VISIBLE;status.setVisibility(shown);back.setVisibility(shown);
+ }
  @Override public void onCreate(Bundle saved){super.onCreate(saved);
   LinearLayout layout=new LinearLayout(this);layout.setOrientation(LinearLayout.VERTICAL);layout.setBackgroundColor(Color.rgb(8,20,15));
   back=new Button(this);back.setText("‹  3 Patti PRO");back.setAllCaps(false);back.setTextColor(Color.rgb(255,214,108));back.setBackgroundColor(Color.TRANSPARENT);back.setStateListAnimator(null);back.setOnClickListener(v->handleTableBack());layout.addView(back);
@@ -70,7 +80,7 @@ if(u.getPath()==null||!u.getPath().startsWith("/assets/kali/")){if("1".equals(u.
    // Android may stop the page to free memory. Unhandled, that closes the whole app.
    @Override public boolean onRenderProcessGone(WebView view,RenderProcessGoneDetail detail){
     if(view!=web)return true;
-    ui.removeCallbacksAndMessages(null);((android.view.ViewGroup)view.getParent()).removeView(view);view.destroy();web=null;pageReady=false;
+    ui.removeCallbacksAndMessages(null);((android.view.ViewGroup)view.getParent()).removeView(view);view.destroy();web=null;pageReady=false;practice=false;
     if(isFinishing()||isDestroyed())return true;
     back.setVisibility(android.view.View.VISIBLE);status.setVisibility(android.view.View.VISIBLE);
     // Twice in a row right after opening: stop here instead of reopening for ever.
@@ -91,7 +101,7 @@ if(u.getPath()==null||!u.getPath().startsWith("/assets/kali/")){if("1".equals(u.
  }
  /** A lost connection is normal on a phone: try again by itself, first quickly, then every 30 seconds. */
  private void retrySignInLater(){
-  if(isFinishing()||isDestroyed()||web==null)return;status.setVisibility(android.view.View.VISIBLE);status.setText("No connection to the game server. Trying again…");
+  if(isFinishing()||isDestroyed()||web==null)return;if(!practice)status.setVisibility(android.view.View.VISIBLE);status.setText("No connection to the game server. Trying again…");
   long wait=RETRY_MS[Math.min(signInFailures++,RETRY_MS.length-1)];ui.removeCallbacks(retrySignIn);if(visible)ui.postDelayed(retrySignIn,wait);
  }
  private void exchange(){if(exchanging||web==null)return;exchanging=true;final long requested=android.os.SystemClock.elapsedRealtime();worker.execute(()->{try{
