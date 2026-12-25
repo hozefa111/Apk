@@ -185,10 +185,7 @@ public final class FirebaseGateway {
             if(!running)return;
             animationContinuity=false;liveRevision.incrementAndGet();freshSnapshot=false;listener.syncState(false);
             if(state.getCurrentUser()==null){adminSession=null;listener.authChanged(false);}
-            else {if(!loggedIn())listener.authChanged(false);dispatch(()->{try{ensureIdToken();}catch(Exception failure){
-                if(invalidAuthentication(failure))adminSession=null;
-                publishAuthentication();
-            }});}
+            else {if(!loggedIn())listener.authChanged(false);dispatch(()->{try{loginUnconfirmed=false;ensureIdToken();}catch(Exception failure){loginCheckFailed(failure);}});}
             removeSubscriptions();startSubscriptions();scheduleNext();
         };
         auth.addAuthStateListener(authObserver);
@@ -281,14 +278,14 @@ public final class FirebaseGateway {
         foreground=visible;ui.removeCallbacks(backgroundStop);
         if(!running)return;
         if(!visible){ui.removeCallbacks(refreshLoop);ui.removeCallbacks(liveRefresh);ui.postDelayed(backgroundStop,60000);return;}
-        startSubscriptions();
+        startSubscriptions();if(loginUnconfirmed)ui.post(loginCheck);
         if(!freshSnapshot||readAgain.get())queueLoad(false);
         else scheduleNext();
     }
     private void queueLoad(boolean followUp){
         if(!running||!foreground)return;
         if(!readQueued.compareAndSet(false,true)){if(followUp)readAgain.set(true);return;}
-        dispatch(()->{try{if(running&&foreground)load();}finally{finishQueuedRead();}});
+        dispatch(()->{try{if(running&&foreground){load();confirmLogin();}}finally{finishQueuedRead();}});
     }
     private void finishQueuedRead(){
         readQueued.set(false);
@@ -403,6 +400,19 @@ public final class FirebaseGateway {
         for(Throwable cause=error;cause!=null;cause=cause.getCause())if(cause instanceof com.google.firebase.auth.FirebaseAuthInvalidUserException||cause instanceof com.google.firebase.auth.FirebaseAuthInvalidCredentialsException)return true;
         return false;
     }
+    /** Set while a saved login could not be checked because the server was out of reach. */
+    private volatile boolean loginUnconfirmed;
+    private final Runnable loginCheck=()->{if(foreground&&loginUnconfirmed)dispatch(this::confirmLogin);};
+    private void loginCheckFailed(Exception failure){
+        loginUnconfirmed=!invalidAuthentication(failure);ui.removeCallbacks(loginCheck);
+        if(loginUnconfirmed)ui.postDelayed(loginCheck,15000);else adminSession=null;
+        publishAuthentication();
+    }
+    /** Opened without internet, the admin looked logged out until the app was restarted. Ask again once the server answers. */
+    private void confirmLogin(){
+        if(!loginUnconfirmed||!freshSnapshot)return;
+        try{loginUnconfirmed=false;ensureIdToken();}catch(Exception failure){loginCheckFailed(failure);}
+    }
     private void publishAuthentication(){ui.post(()->{if(running)listener.authChanged(loggedIn());});}
     private void ensureIdToken()throws Exception{ensureIdToken(false);}
     private AdminSession ensureIdToken(boolean verifyWrite)throws Exception{
@@ -447,7 +457,8 @@ public final class FirebaseGateway {
                 signingOut=false;ensureIdToken();if(!loggedIn())throw new IOException("This account has no administrator role. Contact the existing app administrator.");load();notify("Admin login successful");
             }catch(Exception error){
                 // "Check credentials" sent people with a correct password in circles.
-                String reason=String.valueOf(error.getMessage());notify(reason.startsWith("This account has no administrator role")?reason:"Login failed. Check credentials and connection.");
+                String reason=String.valueOf(error.getMessage()),why=PlainError.text(error);
+                notify(reason.startsWith("This account has no administrator role")?reason:"Login failed. "+(invalidAuthentication(error)?"The email or the password is wrong.":why.equals(PlainError.SLOW)?PlainError.CONNECTION:why));
             }
             finally{setBusy(false);}
         });

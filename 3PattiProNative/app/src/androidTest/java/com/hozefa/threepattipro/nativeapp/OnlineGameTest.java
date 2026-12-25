@@ -56,6 +56,17 @@ public class OnlineGameTest {
   js(s,"auth.onAuthStateChanged(()=>setTimeout(()=>window.authSettled=true,300));0");until("Initial sign-in state",15000,()->"true".equals(js(s,"window.authSettled===true")));
   assertEquals("true",js(s,"(()=>{let n=0;const now=Date.now();let r=KaliRules.create({id:'back_fixture',code:'ABCDEFGH',uid:'owner',playerId:'profile',name:'Owner',mode:4},now);for(let seat=2;seat<=4;seat++)r=KaliRules.command(r,'owner',{type:'bot',seat,botId:'bot_'+seat},now,k=>(n++)%k);r=KaliRules.command(r,'owner',{type:'ready'},now,k=>(n++)%k);clearCollection();window.KALI_NATIVE_PENDING=false;user={uid:'owner',getIdToken:async()=>''};room=KaliRules.publicState(r);previous=room;own=KaliRules.privateState(r,'owner');connectionReady=true;reduced=true;error='';screen='room';subscribedRoomId=room.id;renderNow();return !!document.querySelector('.hand-card');})()"));
  }
+ /** Android's large text setting must not break the table, whatever the phone. */
+ @Test public void theTableTextGrowsOnlyAsFarAsItFits()throws Exception{needsWebView();
+  try(ActivityScenario<OnlineGameActivity> s=ActivityScenario.launch(OnlineGameActivity.class)){try{
+   java.lang.reflect.Field view=OnlineGameActivity.class.getDeclaredField("web");view.setAccessible(true);java.util.concurrent.atomic.AtomicReference<String> wrong=new java.util.concurrent.atomic.AtomicReference<>("not checked");
+   onlineUi(a->{try{android.webkit.WebView web=(android.webkit.WebView)view.get(a);android.content.res.Configuration screen=a.getResources().getConfiguration();int zoom=web.getSettings().getTextZoom(),most=screen.screenWidthDp>=380&&screen.screenHeightDp>=700?115:100;
+    wrong.set(zoom==Math.min(Math.round(screen.fontScale*100),most)?"":"text zoom "+zoom+" on "+screen);}catch(IllegalAccessException e){throw new AssertionError(e);}});assertEquals("",wrong.get());
+   until("Bundled table loaded",45000,()->"true".equals(js(s,"typeof renderNow==='function'")));
+   // The four suits come from the page's own font: 80 of 100 wide. Android's emoji pictures are wider than 100.
+   until("Drawn suits, no emoji",15000,()->"\"80,80,80,80\"".equals(js(s,"(()=>{return [...'\\u2660\\u2665\\u2663\\u2666'].map(c=>{const e=document.createElement('span');e.style.cssText='position:absolute;font-size:100px';e.textContent=c;document.body.appendChild(e);const w=Math.round(e.getBoundingClientRect().width/parseFloat(getComputedStyle(e).fontSize)*100);e.remove();return w;}).join();})()")));
+  }finally{quiesceAndFinish();}}
+ }
  /** Practice is played on the phone alone: it must work while the app cannot sign in at all. */
  @Test public void practicePlaysAWholeHandWithoutTheServerAndBackKeepsIt()throws Exception{needsWebView();
   try(ActivityScenario<OnlineGameActivity> s=ActivityScenario.launch(OnlineGameActivity.class)){try{
