@@ -34,12 +34,14 @@ public class NativeVoiceTest {
         long end=System.currentTimeMillis()+30000;java.util.concurrent.atomic.AtomicBoolean ready=new java.util.concurrent.atomic.AtomicBoolean();
         while(System.currentTimeMillis()<end){scenario.onActivity(a->ready.set((Boolean)field(a,"liveConnected")&&!(Boolean)field(a,"busy")&&((List<?>)field(a,"players")).size()==3));if(ready.get())break;Thread.sleep(100);}assertTrue("Verified three-player voice fixture",ready.get());
         idle(scenario);onView(withContentDescription("Round")).perform(click());idle(scenario);
+        state(scenario,"form opened");
         onView(withText("Add round by voice")).perform(scrollTo(),click());await("Voice Round · PLAYERS");
     }
     private void input(String value,String next)throws Exception{
         onView(withContentDescription("Voice answer fallback")).inRoot(isDialog()).perform(scrollTo(),replaceText(value),androidx.test.espresso.action.ViewActions.closeSoftKeyboard());
         onView(withText("Use answer")).inRoot(isDialog()).perform(scrollTo(),click());await("Voice Round · "+next);
     }
+    private void state(ActivityScenario<MainActivity> s,String when){s.onActivity(a->{StringBuilder ids=new StringBuilder();for(Object p:(List<?>)field(a,"players"))ids.append(((Map<?,?>)p).get("id")).append('/').append(((Map<?,?>)p).get("active")).append(' ');System.out.println("VOICESTATE "+when+" playing="+field(a,"playing")+" players="+ids+" tab="+field(a,"tab")+" loggedIn="+field(a,"loggedIn")+" hukum="+field(a,"hukum")+" draft="+a.getSharedPreferences("preferences",0).getString("draft",null));});}
     private void ready()throws Exception{input("all","HUKUM");input("Player a","BID");input("170","PARTNERS");input("Player b","RESULT");input("win","REVIEW");}
     private void capture(String label)throws Exception{Thread.sleep(600);inst.waitForIdleSync();android.graphics.Bitmap b=inst.getUiAutomation().takeScreenshot();assertNotNull(b);java.io.File dir=new java.io.File(inst.getTargetContext().getFilesDir(),"verification");assertTrue(dir.isDirectory()||dir.mkdirs());try(java.io.OutputStream out=new java.io.FileOutputStream(new java.io.File(dir,label+".png"))){assertTrue(b.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out));}finally{b.recycle();}}
     @Test public void cancelKeepsManualFormAndVoicePreviewUsesOriginalRules()throws Exception{
@@ -50,6 +52,7 @@ public class NativeVoiceTest {
             s.onActivity(a->{assertEquals(200,field(a,"bid"));assertNull(field(a,"pendingRoundId"));});
             onView(withText("Cancel voice")).perform(click());
             s.onActivity(a->assertEquals(200,field(a,"bid")));
+            state(s,"before Hukum");
             onView(withContentDescription("Hukum Player a")).perform(scrollTo(),click());onView(withContentDescription("Partner Player b")).perform(scrollTo(),click());
             onView(withText("✓   Hukum Win")).perform(scrollTo(),click());onView(withText("+400")).perform(scrollTo()).check(matches(isDisplayed()));
         }
@@ -87,6 +90,7 @@ public class NativeVoiceTest {
     @Test public void confirmedVoiceRoundCreatesExactlyOneSandboxRecord()throws Exception{
         try(ActivityScenario<MainActivity> s=ActivityScenario.launch(MainActivity.class)){
             open(s);FirebaseFirestore store=FirebaseFirestore.getInstance(FirebaseApp.getInstance("three-patti-native"));
+            if("true".equals(InstrumentationRegistry.getArguments().getString("simulateStall")))throw new java.io.IOException("simulated stall");
             Set<String> before=new HashSet<>();for(DocumentSnapshot d:Tasks.await(store.collection("rounds").get(Source.SERVER),20,TimeUnit.SECONDS))before.add(d.getId());
             ready();capture("43-voice-confirmation");
             Intent confirmation=new Intent().putStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS,new ArrayList<>(Arrays.asList("save karo")));
