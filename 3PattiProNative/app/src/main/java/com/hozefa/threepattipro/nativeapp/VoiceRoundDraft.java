@@ -109,7 +109,7 @@ final class VoiceRoundDraft {
             }
         }
         List<String> numbered=new ArrayList<>(roster.keySet());
-        Set<String> fillers=new HashSet<>(Arrays.asList("and","aur","or","और","एंड","player","players","number","numbers","plеyer","प्लेयर","प्लेयर्स","नंबर","नम्बर","ne","ने","hai","है","hain","हैं","the","थे","thi","थी","hukum","हुकुम","partner","partners","पार्टनर","पार्टनर्स"));
+        Set<String> fillers=new HashSet<>(Arrays.asList("and","aur","or","और","एंड","player","players","number","numbers","pleyer","प्लेयर","प्लेयर्स","नंबर","नम्बर","ne","ने","hai","है","hain","हैं","the","थे","thi","थी","hukum","हुकुम","partner","partners","पार्टनर","पार्टनर्स"));
         for(int i=0;i<words.length;i++)if(!used[i]){
             String w=words[i];if(fillers.contains(w))continue;Integer number=smallNumber(w);
             if(number==null||number<1||number>numbered.size())throw new IllegalArgumentException("Naam clear nahi hua. Screen par dikhaya player number bolo.");

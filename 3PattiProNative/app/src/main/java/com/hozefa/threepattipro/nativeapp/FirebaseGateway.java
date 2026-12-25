@@ -74,7 +74,8 @@ public final class FirebaseGateway {
         final DocumentSnapshot source;final Map<String,Object> row;final JSONObject raw;final String token;final String cachedRow;
         CachedDocument(DocumentSnapshot source,Map<String,Object> row,JSONObject raw,String token){this.source=source;this.row=row;this.raw=raw;this.token=token;this.cachedRow=new JSONObject(row).toString();}
     }
-    private int subscriptionGeneration,legacyEpoch;
+    /** Changed on the UI thread, read by both workers. */
+    private volatile int subscriptionGeneration,legacyEpoch;
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final LongSupplier retryClock;
@@ -264,7 +265,7 @@ public final class FirebaseGateway {
         synchronized(snapshotLock){retry.unavailable(retryClock.getAsLong());}
         String message=error.getCode()==FirebaseFirestoreException.Code.PERMISSION_DENIED?
                 "This account is not allowed to do that. Log in with the admin account and try again.":
-                "Connection interrupted ("+error.getCode().name()+"). Saved data remains available.";
+                "The connection was interrupted. Your saved scores stay visible.";
         publishProblem(message);removeSubscriptions();scheduleNext();
     }
     private void removeSubscriptions(){
@@ -940,7 +941,7 @@ public final class FirebaseGateway {
                 plan=plan.acknowledged();atomicSave(sessionDeleteFile(),plan.bytes());
             }
             sessionDeleteFile().delete();if(hasSessionDeletePlan())throw new IOException("This phone could not finish the deletion");
-        }catch(Exception error){throw new PendingDataOperation("Deletion paused ("+(plan.total-plan.remaining.length())+"/"+plan.total+" done). Finish it in Settings with the same account. "+error.getMessage(),error);}
+        }catch(Exception error){throw new PendingDataOperation("Deletion paused ("+(plan.total-plan.remaining.length())+"/"+plan.total+" done). Finish it in Settings with the same account. "+PlainError.text(error),error);}
     }
     public interface Action { void run(String token) throws Exception; }
     public void write(String success,Action action) {
@@ -982,7 +983,7 @@ public final class FirebaseGateway {
             }catch(Exception error){
                 freshSnapshot=false;
                 ui.post(()->{if(running)listener.syncState(false);});
-                notify(invalidAuthentication(error)?"Login expired. Please log in again before saving changes.":error instanceof SessionHistoryHttp.PendingDeletion||error instanceof PendingDataOperation?error.getMessage():"Not saved: "+error.getMessage());
+                notify(invalidAuthentication(error)?"Login expired. Please log in again before saving changes.":error instanceof SessionHistoryHttp.PendingDeletion||error instanceof PendingDataOperation?error.getMessage():"Not saved: "+PlainError.text(error));
                 if(running)ui.postDelayed(liveRefresh,200);
                 onUi(onFailure);
             }finally{
@@ -1005,7 +1006,7 @@ public final class FirebaseGateway {
                 byte[] bytes=backup.toString().getBytes(StandardCharsets.UTF_8);
                 BackupArchive.validate(bytes,project);
                 ui.post(()->{if(running)callback.ready(bytes);});
-            }catch(Exception error){notify("Backup failed: "+error.getMessage());}
+            }catch(Exception error){notify("Backup failed: "+PlainError.text(error));}
             finally{setBusy(false);}
         });
     }
@@ -1016,7 +1017,7 @@ public final class FirebaseGateway {
                 if(files==null||files.length==0)throw new IOException("No automatic backup on this phone yet");
                 Arrays.sort(files,Comparator.comparingLong(File::lastModified).reversed());
                 byte[] bytes=Files.readAllBytes(files[0].toPath());ui.post(()->{if(running)callback.ready(bytes);});
-            }catch(Exception error){notify("Backup: "+error.getMessage());}
+            }catch(Exception error){notify("Backup: "+PlainError.text(error));}
         });
     }
     private String fingerprint(){return new TreeMap<>(versions).toString();}
@@ -1065,7 +1066,7 @@ public final class FirebaseGateway {
             bulkFile().delete();
             if(hasPendingBulkOperation())throw new IOException("This phone could not finish the change");
         }catch(Exception error){
-            throw new PendingDataOperation("Change paused ("+(plan.total-plan.remaining.length())+"/"+plan.total+" done). Finish it in Settings. A backup is saved. "+error.getMessage(),error);
+            throw new PendingDataOperation("Change paused ("+(plan.total-plan.remaining.length())+"/"+plan.total+" done). Finish it in Settings. A backup is saved. "+PlainError.text(error),error);
         }
     }
     public void resumeBulkOperation(){
@@ -1127,7 +1128,7 @@ public final class FirebaseGateway {
                 if("online".equals(decodeFields(normalized).get("source")))continue;
                 if(rawDocuments.containsKey(path)){
                     if(!BulkWritePlan.sameJson(rawDocuments.get(path).getJSONObject("fields"),normalized))
-                        throw new IOException("The backup differs from the current scores ("+path+"). Nothing was changed.");
+                        throw new IOException("The backup has other values for "+BulkWritePlan.what(path)+" than your current scores. Nothing was changed.");
                     continue;
                 }
                 JSONObject candidate=new JSONObject().put("update",new JSONObject().put("name",documentRoot+"/"+path).put("fields",normalized)).put("currentDocument",new JSONObject().put("exists",false));

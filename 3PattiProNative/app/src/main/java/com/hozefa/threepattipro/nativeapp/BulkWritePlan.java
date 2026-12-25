@@ -70,25 +70,27 @@ final class BulkWritePlan {
                 if("delete".equals(kind)&&path.startsWith("rounds/")&&source!=null&&"online".equals(source.optString("stringValue")))
                     throw new IOException("Online hands cannot be deleted one by one. Delete their finished session instead.");
                 if(!write.getJSONObject("currentDocument").getString("updateTime").equals(existing.optString("updateTime")))
-                    throw new IOException("Someone changed "+path+" in the meantime. The newer version was kept.");
+                    throw new IOException("Someone changed "+what(path)+" in the meantime. The newer version was kept.");
             }else if("rename".equals(kind)){
-                if(existing==null)throw new IOException("Rename target removed: "+path);
+                if(existing==null)throw new IOException("Someone deleted "+what(path)+" in the meantime. Start the name change again.");
                 if(!write.getJSONObject("currentDocument").getString("updateTime").equals(existing.optString("updateTime"))){
                     JSONObject intended=write.getJSONObject("update").getJSONObject("fields"),actual=existing.optJSONObject("fields");
                     Iterator<String> keys=intended.keys();
                     while(keys.hasNext()){String key=keys.next();if(actual==null||!actual.has(key)||!sameJson(actual.get(key),intended.get(key)))
-                        throw new IOException("Someone changed "+path+" in the meantime. The newer version was kept.");}
+                        throw new IOException("Someone changed "+what(path)+" in the meantime. The newer version was kept.");}
                     continue;
                 }
             }else if(existing!=null){
                 if(!sameJson(existing.getJSONObject("fields"),write.getJSONObject("update").getJSONObject("fields")))
-                    throw new IOException("The backup differs from the current scores ("+path+"). The current ones were kept.");
+                    throw new IOException("The backup has other values for "+what(path)+". The current ones were kept.");
                 continue;
             }
             pending.put(write);
         }
         return new BulkWritePlan(project,owner,kind,total,pending);
     }
+    /** A record's internal ID means nothing on screen. */
+    static String what(String path){return path.startsWith("players/")?"a player":path.startsWith("rounds/")?"a round":"a session";}
     private boolean isDelete(){return "clear".equals(kind)||"delete".equals(kind);}
     JSONArray batch()throws Exception{
         JSONArray batch=new JSONArray();int bytes=32;

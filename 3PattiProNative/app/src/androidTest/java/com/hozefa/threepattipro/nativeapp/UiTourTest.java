@@ -53,24 +53,28 @@ public class UiTourTest {
         return out;
     }
     private void load(boolean admin){on(a->{((FirebaseGateway)get(a,"api")).stop();a.authChanged(admin);a.dataUpdated(players(),rounds(),sessions());a.syncState(true);call(a,"render",new Class<?>[]{boolean.class},true);});}
-    @Test(timeout=900000) public void tour()throws Exception{
+    private static void js(ActivityScenario<OnlineGameActivity> o,String code){o.onActivity(a->{try{java.lang.reflect.Field f=OnlineGameActivity.class.getDeclaredField("web");f.setAccessible(true);((android.webkit.WebView)f.get(a)).evaluateJavascript(code,null);}catch(Exception e){throw new RuntimeException(e);}});}
+    /** Only what v2.8.5 changed: practice in the real app, and the fixed screens and windows. */
+    @Test(timeout=600000) public void tour()throws Exception{
         Assume.assumeTrue(BuildConfig.USE_EMULATORS);
-        s=ActivityScenario.launch(MainActivity.class);
-        shot("start-without-data");load(false);tab(0);page("home-visitor",2);tab(1);page("players-visitor",1);
-        load(true);tab(0);page("home-admin",5);tab(1);page("players",1);bottom("players-end");
-        tab(2);page("round-empty",4);
-        on(a->{set(a,"hukum","a");set(a,"outcome","win");@SuppressWarnings("unchecked") Set<String> p=(Set<String>)get(a,"partners");p.add("c");call(a,"render",new Class<?>[]{boolean.class},true);});page("round-filled",5);final int[] tall={0};on(b->tall[0]=Math.round(((android.widget.ScrollView)get(b,"scroll")).getChildAt(0).getHeight()/b.getResources().getDisplayMetrics().density));shot("round-height-"+tall[0]);
-        tab(3);page("ranks",4);on(a->{set(a,"rankFilter","custom");call(a,"render",new Class<?>[]{boolean.class},true);});page("ranks-custom",1);on(a->set(a,"rankFilter","all"));
-        on(a->{set(a,"ranksSessions",true);call(a,"render",new Class<?>[]{boolean.class},true);});page("ranks-session",2);on(a->set(a,"ranksSessions",false));
-        tab(4);page("history",1);bottom("history-end");on(a->{set(a,"historyTab",1);call(a,"render",new Class<?>[]{boolean.class},true);});page("history-sessions",1);bottom("history-sessions-end");on(a->set(a,"historyTab",0));
-        on(a->set(a,"profileId","c"));tab(5);page("profile",5);
-        tab(6);page("search",3);tab(7);page("analytics",6);tab(8);page("share",4);tab(9);page("settings",5);tab(10);page("big-board",2);tab(11);page("chart",3);tab(1);
-        popup("player",a->call(a,"playerActions",MAP,players().get(2)));popup("add-player",a->call(a,"addPlayerDialog",NONE));popup("edit-player",a->call(a,"editPlayerDialog",MAP,players().get(2)));
-        popup("remove-player",a->call(a,"confirmRemove",new Class<?>[]{String.class,Map.class,String.class},"players",players().get(2),"player"));popup("bench",a->call(a,"confirmPlayerStatus",new Class<?>[]{Map.class,boolean.class},players().get(2),false));
-        popup("round-options",a->call(a,"roundActions",MAP,rounds().get(1)));popup("round-details",a->call(a,"roundDetails",MAP,rounds().get(1)));popup("edit-round",a->call(a,"editRound",MAP,rounds().get(1)));
-        popup("session",a->call(a,"sessionActions",MAP,sessions().get(2)));popup("session-summary",a->call(a,"showSessionSummary",MAP,sessions().get(2)));popup("session-name",a->call(a,"editSessionDialog",MAP,sessions().get(2)));
-        popup("end-session",a->call(a,"endSessionDialog",NONE));popup("start-session",a->call(a,"startSessionDialog",NONE));popup("login",a->call(a,"loginDialog",NONE));popup("logout",a->call(a,"confirmLogout",NONE));
-        popup("delete-many",a->call(a,"selectMultipleDeletion",new Class<?>[]{String.class,List.class},"rounds",rounds()));popup("clear-history",a->call(a,"clearHistoryDialog",NONE));
-        on(a->a.syncState(false));tab(0);shot("offline-home");on(a->a.syncProblem("The daily limit for loading data is used up. The app tries again by itself.",System.currentTimeMillis()+7200000L,true));shot("limit-home");
+        s=ActivityScenario.launch(MainActivity.class);on(a->((FirebaseGateway)get(a,"api")).stop());shot("start-without-data");
+        load(true);on(a->set(a,"rosterFilter","benched"));tab(1);shot("players-benched-one");
+        on(a->{List<Map<String,Object>> all=players();for(Map<String,Object> p:all)p.put("active",true);a.dataUpdated(all,rounds(),sessions());});tab(1);shot("players-benched-none");on(a->set(a,"rosterFilter","all"));
+        on(a->{set(a,"tab",2);set(a,"hukum","a");set(a,"outcome","win");@SuppressWarnings("unchecked") Set<String> p=(Set<String>)get(a,"partners");p.clear();p.add("c");call(a,"render",new Class<?>[]{boolean.class},true);});bottom("round-save-ready");
+        on(a->{a.syncState(false);a.syncProblem("The connection was interrupted. Your saved scores stay visible.",System.currentTimeMillis()+60000L,false);});bottom("round-save-offline");
+        on(a->{a.syncProblem(null,0,false);a.syncState(true);call(a,"resetRound",NONE);});
+        on(a->set(a,"profileId","c"));tab(5);shot("profile");tab(1);
+        popup("long-notice",a->a.notice("Not saved: Someone changed this in the meantime. Refresh and try again. The newer version was kept."));
+        popup("name-taken",a->{android.app.AlertDialog d=(android.app.AlertDialog)call(a,"askName",new Class<?>[]{String.class,String.class,String.class,String.class,java.util.function.Function.class,java.util.function.Consumer.class},"Add Player",null,"Priya","Add",(java.util.function.Function<String,String>)v->"This name is already taken",(java.util.function.Consumer<String>)v->{});new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->d.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick(),150);});
+        popup("edit-name",a->call(a,"editPlayerDialog",MAP,players().get(2)));
+        popup("delete-final",a->call(a,"confirmMultipleDeletion",new Class<?>[]{String.class,Runnable.class},"Delete 2 selected rounds?",(Runnable)()->{}));
+        popup("session-summary",a->call(a,"showSessionSummary",MAP,sessions().get(2)));
+        if(android.os.Build.VERSION.SDK_INT<30)return;
+        try(ActivityScenario<OnlineGameActivity> o=ActivityScenario.launch(OnlineGameActivity.class)){
+            Thread.sleep(25000);shot("online-start");js(o,"document.querySelector('.practice-card').scrollIntoView({block:'center'})");shot("online-practice-card");
+            js(o,"document.querySelector('[data-action=\"practice-6\"]').click()");Thread.sleep(2500);shot("practice-dealt");
+            js(o,"window.p=setInterval(()=>{if(solo&&R.active(solo)&&solo.hand.turn===SOLO_ME&&!showingPlayback()&&own.cards.length>5)command(KaliBot.decide(R.publicState(solo),SOLO_ME,own.cards))},100)");Thread.sleep(26000);shot("practice-playing");
+            js(o,"clearInterval(window.p);reduced=true;window.p=setInterval(()=>{if(!solo||!R.active(solo))return;if(showingPlayback())clearCollection();else if(solo.hand.turn===SOLO_ME)command(KaliBot.decide(R.publicState(solo),SOLO_ME,own.cards))},60)");Thread.sleep(38000);shot("practice-result");
+        }
     }
 }

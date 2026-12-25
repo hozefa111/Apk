@@ -84,7 +84,7 @@ public class NativeAnalyticsTest {
             onView(withText("Round scope · Previous completed session")).perform(scrollTo()).check(matches(isDisplayed()));awaitText("15");
             scenario.onActivity(a->seed(a,true));awaitText("No rounds in this scope");capture("35-analytics-empty");
             onView(withText(startsWith("View · "))).perform(scrollTo(),click());onData(equalTo("Auto insights")).inRoot(isDialog()).perform(click());onView(withText("No rounds in this scope")).perform(scrollTo()).check(matches(isDisplayed()));
-            scenario.onActivity(a->{field(a,"hasData",false);a.syncProblem("Synthetic offline connection",0,false);});awaitText("Analytics needs a loaded or saved table.");capture("40-analytics-no-cache");
+            scenario.onActivity(a->{field(a,"hasData",false);a.syncProblem("Synthetic offline connection",0,false);});awaitText("No scores loaded yet.");capture("40-analytics-no-cache");
             scenario.onActivity(a->{a.syncProblem(null,0,false);a.dataUpdated(new ArrayList<>(),new ArrayList<>(Arrays.asList(FirebaseGateway.map("id","malformed","type","hukum","timestamp","2026-01-01T10:00:00Z","sessionId","old"))),sessions());});awaitText("No player details in these rounds");
         }
     }

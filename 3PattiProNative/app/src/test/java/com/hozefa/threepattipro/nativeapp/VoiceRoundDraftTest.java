@@ -36,4 +36,7 @@ public class VoiceRoundDraftTest {
     @Test public void malformedRestorationIsRejected(){try{VoiceRoundDraft.decode("{}");fail();}catch(IllegalArgumentException expected){}}
     @Test public void tooLongAndNullAnswersAreSafe(){VoiceRoundDraft d=draft();assertEquals(VoiceRoundDraft.Action.RETRY,d.answer(null));assertEquals(VoiceRoundDraft.Action.RETRY,d.answer(new String(new char[600]).replace('\0','a')));assertTrue(d.players.isEmpty());}
     @Test public void correctionRequiresReconfirmingPreview(){VoiceRoundDraft d=ready();d.answer("bid badlo");assertEquals(VoiceRoundDraft.Action.RETRY,d.answer("save karo"));assertEquals(170,d.bid);}
+    /** One letter of "pleyer" was a Russian lookalike, so the spoken word was never understood. */
+    @Test public void spokenPleyerIsUnderstood(){Map<String,String> roster=new LinkedHashMap<>();for(int i=1;i<=4;i++)roster.put("p"+i,"Name"+(char)('A'+i));
+        VoiceRoundDraft d=new VoiceRoundDraft(roster,Collections.emptyList());assertEquals(d.error,VoiceRoundDraft.Action.NEXT,d.answer("pleyer 1 2 3 aur 4"));assertEquals(4,d.players.size());}
 }

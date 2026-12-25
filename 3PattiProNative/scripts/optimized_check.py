@@ -58,7 +58,7 @@ def scroll_to(pattern):
 
 adb("logcat", "-c", check=False)
 print(adb("shell", "am", "start", "-W", "-n", ACTIVITY), flush=True)
-wait(r"LIVE SYNC", 120)
+wait(r"●\s+LIVE$", 120)
 tap(wait(r"^LOGIN$"))
 for hint, value in (("Admin email", "tester@example.test"), ("Password", "test-password-123")):
     tap(wait("^" + hint + "$"))
