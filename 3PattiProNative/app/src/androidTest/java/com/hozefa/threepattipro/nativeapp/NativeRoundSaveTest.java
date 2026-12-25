@@ -21,28 +21,31 @@ import static androidx.test.espresso.assertion.ViewAssertions.*;
 /** Real native taps and Firestore emulator saves. Never runs against production. */
 public class NativeRoundSaveTest {
     private static final String EXTRA="round-save-extra";
+    /** Reading the test database takes long after the test with thousands of rounds, above all on Android 11 machines. */
+    private static final int PATIENCE=80;
     private Context context;
     private String originalDraft;
     private FirebaseFirestore store;
     private Set<String> before;
     private Object field(MainActivity a,String name){try{java.lang.reflect.Field f=MainActivity.class.getDeclaredField(name);f.setAccessible(true);return f.get(a);}catch(Exception e){throw new AssertionError(e);}}
     private void await(ActivityScenario<MainActivity> s,java.util.function.Predicate<MainActivity> condition)throws Exception{
-        long end=System.currentTimeMillis()+30000;AtomicBoolean ok=new AtomicBoolean();
+        long end=System.currentTimeMillis()+PATIENCE*1000L;AtomicBoolean ok=new AtomicBoolean();
         while(System.currentTimeMillis()<end){s.onActivity(a->ok.set(condition.test(a)));if(ok.get())return;Thread.sleep(100);}fail("Native round state did not settle");
     }
-    private Set<String> ids()throws Exception{Set<String> ids=new HashSet<>();for(DocumentSnapshot d:Tasks.await(store.collection("rounds").get(Source.SERVER),20,TimeUnit.SECONDS))ids.add(d.getId());return ids;}
+    private Set<String> ids()throws Exception{Set<String> ids=new HashSet<>();for(DocumentSnapshot d:Tasks.await(store.collection("rounds").get(Source.SERVER),PATIENCE,TimeUnit.SECONDS))ids.add(d.getId());return ids;}
     @Before public void isolated(){
         Assume.assumeTrue(BuildConfig.USE_EMULATORS);context=InstrumentationRegistry.getInstrumentation().getTargetContext();assertTrue(context.getPackageName().endsWith(".sandbox"));
         originalDraft=context.getSharedPreferences("preferences",0).getString("draft",null);assertTrue(context.getSharedPreferences("preferences",0).edit().remove("draft").commit());
     }
     @After public void cleanup()throws Exception{
-        if(store!=null&&before!=null){for(String id:ids())if(!before.contains(id))Tasks.await(store.collection("rounds").document(id).delete(),20,TimeUnit.SECONDS);Tasks.await(store.collection("players").document(EXTRA).delete(),20,TimeUnit.SECONDS);}
+        if(BuildConfig.USE_EMULATORS)NativeTestUi.removeExtraPlayer();
+        if(store!=null&&before!=null){for(String id:ids())if(!before.contains(id))Tasks.await(store.collection("rounds").document(id).delete(),PATIENCE,TimeUnit.SECONDS);}
         if(context!=null){android.content.SharedPreferences.Editor e=context.getSharedPreferences("preferences",0).edit();if(originalDraft==null)e.remove("draft");else e.putString("draft",originalDraft);assertTrue(e.commit());}
     }
     private void open(ActivityScenario<MainActivity> s)throws Exception{
-        FirebaseApp app=FirebaseApp.getInstance("three-patti-native");Tasks.await(FirebaseAuth.getInstance(app).signInWithEmailAndPassword("tester@example.test","test-password-123"),20,TimeUnit.SECONDS);
-        store=FirebaseFirestore.getInstance(app);before=ids();assertFalse(Tasks.await(store.collection("players").document(EXTRA).get(Source.SERVER),20,TimeUnit.SECONDS).exists());
-        Tasks.await(store.collection("players").document(EXTRA).set(FirebaseGateway.map("name","Round save extra","active",true)),20,TimeUnit.SECONDS);
+        NativeTestUi.removeExtraPlayer();FirebaseApp app=FirebaseApp.getInstance("three-patti-native");Tasks.await(FirebaseAuth.getInstance(app).signInWithEmailAndPassword("tester@example.test","test-password-123"),PATIENCE,TimeUnit.SECONDS);
+        store=FirebaseFirestore.getInstance(app);before=ids();assertFalse(Tasks.await(store.collection("players").document(EXTRA).get(Source.SERVER),PATIENCE,TimeUnit.SECONDS).exists());
+        Tasks.await(store.collection("players").document(EXTRA).set(FirebaseGateway.map("name","Round save extra","active",true)),PATIENCE,TimeUnit.SECONDS);
         ready(s);await(s,a->((List<?>)field(a,"players")).size()==4);NativeTestUi.awaitMotionIdle(s);
         onView(withContentDescription("Round")).perform(click());NativeTestUi.awaitMotionIdle(s);
         onView(withContentDescription("Playing Round save extra")).perform(scrollTo(),click());
@@ -77,10 +80,10 @@ public class NativeRoundSaveTest {
             submit();await(s,a->field(a,"pendingRoundId")!=null&&!(Boolean)field(a,"roundSaving")&&!(Boolean)field(a,"busy"));
             final String[] draft=new String[3];s.onActivity(a->{draft[0]=(String)field(a,"pendingRoundId");draft[1]=(String)field(a,"pendingRoundJson");draft[2]=(String)field(a,"pendingRoundTimestamp");assertEquals(2,field(a,"tab"));assertEquals(180,field(a,"bid"));assertEquals("a",field(a,"hukum"));assertEquals("win",field(a,"outcome"));assertEquals(new LinkedHashSet<>(Arrays.asList("b")),field(a,"partners"));});
             assertEquals(before,ids());onView(withContentDescription("Hukum Player c")).perform(scrollTo(),click());s.onActivity(a->assertEquals("a",field(a,"hukum")));
-            if(serverAlreadySaved){Map<String,Object> committed=JsonValues.object(new org.json.JSONObject(draft[1]));committed.put("source","manual");Tasks.await(store.collection("rounds").document(draft[0]).set(committed),20,TimeUnit.SECONDS);}
+            if(serverAlreadySaved){Map<String,Object> committed=JsonValues.object(new org.json.JSONObject(draft[1]));committed.put("source","manual");Tasks.await(store.collection("rounds").document(draft[0]).set(committed),PATIENCE,TimeUnit.SECONDS);}
             s.recreate();ready(s);s.onActivity(a->{assertEquals(draft[0],field(a,"pendingRoundId"));assertEquals(draft[1],field(a,"pendingRoundJson"));assertEquals(draft[2],field(a,"pendingRoundTimestamp"));});
             onView(withContentDescription("More options")).perform(click());onView(withText("Settings")).inRoot(isDialog()).perform(click());onView(withText("Try saving the round again")).perform(scrollTo(),click());onView(withText("Retry")).inRoot(isDialog()).perform(click());saved(s);
-            assertEquals(before.size()+1,ids().size());assertTrue(ids().contains(draft[0]));assertEquals(Long.valueOf(180),Tasks.await(store.collection("rounds").document(draft[0]).get(Source.SERVER),20,TimeUnit.SECONDS).getLong("bid"));
+            assertEquals(before.size()+1,ids().size());assertTrue(ids().contains(draft[0]));assertEquals(Long.valueOf(180),Tasks.await(store.collection("rounds").document(draft[0]).get(Source.SERVER),PATIENCE,TimeUnit.SECONDS).getLong("bid"));
             s.recreate();ready(s);assertEquals(before.size()+1,ids().size());s.onActivity(a->{assertNull(field(a,"pendingRoundId"));assertEquals(2,field(a,"tab"));});
         }
     }

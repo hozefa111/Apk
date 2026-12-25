@@ -96,7 +96,13 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
     private List<Map<String,Object>> currentRankData=null;
     private int visibleRoundCount=25, visibleSessionCount=20, visibleRankCount=35;
     private List<Map<String,Object>> cachedGames = Collections.emptyList();
-    private final Map<String,Integer> cachedScores=new HashMap<>(),cachedGameScores=new HashMap<>(),cachedPlays=new HashMap<>(),cachedWins=new HashMap<>();
+    /** cachedGames split by ScoreKind. Totals and rankings use one of these; history and sessions use cachedGames. */
+    private List<Map<String,Object>> mainGames = Collections.emptyList(),computerGames = Collections.emptyList();
+    private boolean computerScores;
+    private static final class Totals {final Map<String,Integer> scores=new HashMap<>(),plays=new HashMap<>(),wins=new HashMap<>();void clear(){scores.clear();plays.clear();wins.clear();}}
+    private final Totals mainTotals=new Totals(),computerTotals=new Totals();
+    /** Main balance including settlements, which are never computer rounds. */
+    private final Map<String,Integer> cachedScores=new HashMap<>();
     private Set<String> playing=null;
     private final LinkedHashSet<String> partners=new LinkedHashSet<>();
     private String hukum=null, outcome=null;
@@ -123,7 +129,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         restoreDraft();
         if(state!=null){tab=state.getInt("tab",0);historyTab=state.getInt("historyTab",0);rankFilter=state.getString("rankFilter","all");profileId=state.getString("profileId");customStart=state.getLong("customStart");customEnd=state.getLong("customEnd");searchQuery=state.getString("searchQuery","");}
-        if(state!=null){analyticsState.restore(state);scoreboardScope=state.getString("scoreboardScope","all");bigKeepAwake=state.getBoolean("bigKeepAwake");bigOriginScroll=state.getInt("bigOriginScroll");}
+        if(state!=null){analyticsState.restore(state);scoreboardScope=state.getString("scoreboardScope","all");computerScores=state.getBoolean("computerScores",false);bigKeepAwake=state.getBoolean("bigKeepAwake");bigOriginScroll=state.getInt("bigOriginScroll");}
         ranksSessions=state!=null?state.getBoolean("ranksSessions",false):settings.getBoolean("ranks_sessions",false);selectedSessionId=state!=null?state.getString("selectedSessionId",""):settings.getString("ranks_session_id","");
         buildShell();
         voiceGuide=new VoiceRoundGuide(this,motion,this::saveVoiceRound);
@@ -179,23 +185,25 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         players.clear();players.addAll(p);
         rounds.clear();rounds.addAll(r);
         sessions.clear();sessions.addAll(s);
-        cachedGames=new ArrayList<>();
-        cachedScores.clear();cachedGameScores.clear();cachedPlays.clear();cachedWins.clear();
+        cachedGames=new ArrayList<>();mainGames=new ArrayList<>();computerGames=new ArrayList<>();
+        cachedScores.clear();mainTotals.clear();computerTotals.clear();
         for(Map<String,Object> round:rounds) {
-            if(!"settlement".equals(str(round,"type"))) cachedGames.add(round);
+            boolean settlement="settlement".equals(str(round,"type")),computer=!settlement&&ScoreKind.computer(round);
+            Totals totals=computer?computerTotals:mainTotals;
+            if(!settlement){cachedGames.add(round);(computer?computerGames:mainGames).add(round);}
             Map<String,Object> scores=map(round.get("scoreChanges"));
-            for(Map.Entry<String,Object> entry:scores.entrySet()) {
+            if(!computer)for(Map.Entry<String,Object> entry:scores.entrySet()) {
                 cachedScores.merge(entry.getKey(),num(entry.getValue()),Integer::sum);
             }
-            if("settlement".equals(str(round,"type"))) continue;
-            for(Map.Entry<String,Object> entry:scores.entrySet())cachedGameScores.merge(entry.getKey(),num(entry.getValue()),Integer::sum);
+            if(settlement) continue;
+            for(Map.Entry<String,Object> entry:scores.entrySet())totals.scores.merge(entry.getKey(),num(entry.getValue()),Integer::sum);
             boolean hukumWin="win".equals(str(round,"result"));
             String leader=str(round,"hukumId");
             List<String> partners=strings(round.get("partnerIds"));
             for(String pid:strings(round.get("playerIds"))) {
-                cachedPlays.merge(pid,1,Integer::sum);
+                totals.plays.merge(pid,1,Integer::sum);
                 if(hukumWin==(pid.equals(leader)||partners.contains(pid))) {
-                    cachedWins.merge(pid,1,Integer::sum);
+                    totals.wins.merge(pid,1,Integer::sum);
                 }
             }
         }
@@ -282,7 +290,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         if(operationDialog==null){operationDialog=new MotionDialogBuilder(this,motion).setTitle("Please wait").setMessage(message).setCancelable(false).create();operationDialog.show();}
         else operationDialog.setMessage(message);
     }
-    @Override protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);state.putBoolean("ranksSessions",ranksSessions);state.putString("selectedSessionId",selectedSessionId);state.putString("scoreboardScope",scoreboardScope);state.putBoolean("bigKeepAwake",bigKeepAwake);state.putInt("bigOriginScroll",bigOriginScroll);if(voiceGuide!=null)voiceGuide.saveState(state);analyticsState.save(state);persistDraft();state.putInt("tab",tab);state.putInt("historyTab",historyTab);state.putString("rankFilter",rankFilter);state.putString("profileId",profileId);state.putLong("customStart",customStart);state.putLong("customEnd",customEnd);state.putString("searchQuery",searchQuery);}
+    @Override protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);state.putBoolean("ranksSessions",ranksSessions);state.putString("selectedSessionId",selectedSessionId);state.putString("scoreboardScope",scoreboardScope);state.putBoolean("computerScores",computerScores);state.putBoolean("bigKeepAwake",bigKeepAwake);state.putInt("bigOriginScroll",bigOriginScroll);if(voiceGuide!=null)voiceGuide.saveState(state);analyticsState.save(state);persistDraft();state.putInt("tab",tab);state.putInt("historyTab",historyTab);state.putString("rankFilter",rankFilter);state.putString("profileId",profileId);state.putLong("customStart",customStart);state.putLong("customEnd",customEnd);state.putString("searchQuery",searchQuery);}
     @Override protected void onResume(){
         super.onResume();resumed=true;clock.removeCallbacks(tick);clock.post(tick);if(settings.getBoolean("online_sign_in_requested",false)){settings.edit().remove("online_sign_in_requested").apply();clock.post(this::loginDialog);}applyScoreboardWake();if(voiceGuide!=null)voiceGuide.resume();motion.resume();motionEvents.invalidate();if((hasData||ranksSessions)&&(tab==0||tab==3||tab==10||tab==11))render(false);if(api!=null)api.setForeground(true);
         if(tab==7&&analyticsCache!=null&&!Objects.equals(analyticsRenderedKey,analyticsCacheKey))render(false);
@@ -403,24 +411,46 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         for(Map<String,Object> p:activePlayers())set.add(id(p));
         return set;
     }
+    /** Every saved game round, for history, sessions, search and deletion. */
     private List<Map<String,Object>> gameRounds() { return cachedGames; }
+    /** Rounds of the score being viewed. Main and computer points are never added together. */
+    private List<Map<String,Object>> scoredRounds() { return computerScores?computerGames:mainGames; }
+    private Totals totalsOf(List<Map<String,Object>> source){return source==mainGames?mainTotals:source==computerGames?computerTotals:null;}
+    /** Home and Players balance: the main one keeps including settlements. */
+    private int balanceOf(String pid,boolean computer){return computer?computerTotals.scores.getOrDefault(pid,0):cachedScores.getOrDefault(pid,0);}
+    private String kindSuffix(Map<String,Object> round){return ScoreKind.computer(round)?" · "+ScoreKind.COMPUTER:"";}
+    private void setScoreKind(boolean computer){
+        if(computerScores==computer)return;
+        computerScores=computer;scoreboardMoves.clear();scoreboardLeaderChanged=false;scoreMotion=null;profileRoundVisible=20;studioRoundVisible=20;visibleRankCount=35;render(false);
+    }
+    private void scoreKindControls(LinearLayout target){
+        LinearLayout choices=row();choices.setPadding(dp(3),dp(3),dp(3),dp(3));choices.setBackground(DialogUi.background(this,0xFF17191F,13));
+        for(boolean computer:new boolean[]{false,true}){
+            boolean selected=computerScores==computer;TextView choice=text((selected?"✓ ":"")+ScoreKind.name(computer),13,selected?GOLD:MUTED,true);
+            choice.setGravity(Gravity.CENTER);choice.setMinHeight(dp(48));choice.setPadding(dp(6),dp(8),dp(6),dp(8));choice.setFocusable(true);choice.setClickable(true);choice.setSelected(selected);
+            choice.setContentDescription(computer?"Computer scores":"Main scores");
+            if(selected)choice.setBackground(DialogUi.background(this,0xFF393126,10));choice.setForeground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x35FFFFFF),null,null));
+            choice.setOnClickListener(v->{if(settings.getBoolean("haptics",false))v.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);motion.tap(v);setScoreKind(computer);});
+            choices.addView(choice,new LinearLayout.LayoutParams(0,-2,1));
+        }
+        target.addView(choices);gap(target,10);
+    }
     private Map<String,Object> activeSession() {
         for(Map<String,Object> s:sessions)if(s.get("endTime")==null&&!"online".equals(str(s,"source")))return s;
         return null;
     }
     private int scoreOf(String pid,List<Map<String,Object>> source) {
-        if(source==rounds) return cachedScores.getOrDefault(pid,0);
-        if(source==cachedGames) return cachedGameScores.getOrDefault(pid,0);
+        Totals totals=totalsOf(source);if(totals!=null) return totals.scores.getOrDefault(pid,0);
         int score=0;
         for(Map<String,Object> r:source)score+=num(map(r.get("scoreChanges")).get(pid));
         return score;
     }
     private int played(String pid,List<Map<String,Object>> source) {
-        if(source==cachedGames) return cachedPlays.getOrDefault(pid,0);
+        Totals totals=totalsOf(source);if(totals!=null) return totals.plays.getOrDefault(pid,0);
         int n=0; for(Map<String,Object> r:source)if(strings(r.get("playerIds")).contains(pid))n++; return n;
     }
     private int wins(String pid,List<Map<String,Object>> source) {
-        if(source==cachedGames) return cachedWins.getOrDefault(pid,0);
+        Totals totals=totalsOf(source);if(totals!=null) return totals.wins.getOrDefault(pid,0);
         int n=0;
         for(Map<String,Object> r:source) {
             if(!strings(r.get("playerIds")).contains(pid))continue;
@@ -680,12 +710,13 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         onlineCard.setForeground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x35FFE197),null,null));
         onlineCard.setOnClickListener(v->startActivity(new Intent(this,OnlineGameActivity.class)));
         content.addView(onlineCard);gap(content,16);
-        List<Map<String,Object>> games=gameRounds();
+        scoreKindControls(content);
+        List<Map<String,Object>> games=scoredRounds(),recent=gameRounds();
         List<Map<String,Object>> active=activePlayers();
         String winner="—";
         int maxBalance=0,money=0;
         for(Map<String,Object> p:active){
-            int balance=scoreOf(id(p),rounds);
+            int balance=balanceOf(id(p),computerScores);
             if(balance>0)money+=balance;
             if(balance>maxBalance){maxBalance=balance;winner=str(p,"name")+" (+"+balance+")";}
         }
@@ -746,15 +777,15 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         quickActions("Search",()->{tab=6;render(true);},"Analytics",()->{tab=7;render(true);});
         gap(content,13);
         content.addView(text("RECENT ACTIVITY",15,WHITE,true));gap(content,12);
-        if(games.isEmpty())empty("No rounds yet. Add players and start playing!");
-        else for(int i=0;i<Math.min(8,games.size());i++){
-            Map<String,Object> round=games.get(i);
+        if(recent.isEmpty())empty("No rounds yet. Add players and start playing!");
+        else for(int i=0;i<Math.min(8,recent.size());i++){
+            Map<String,Object> round=recent.get(i);
             LinearLayout card=panel();
             String result=str(round,"result");
             card.addView(text("Bid "+num(round.get("bid"))+" · "+("win".equals(result)?"Hukum Win":"Hukum Lose"),
                     15,"win".equals(result)?GREEN:RED,true));
             gap(card,7);
-            card.addView(text("Hukum: "+str(round,"hukumName")+" · "+when(round.get("timestamp")),12,MUTED,false));
+            card.addView(text("Hukum: "+str(round,"hukumName")+" · "+when(round.get("timestamp"))+kindSuffix(round),12,MUTED,false));
             card.setOnClickListener(v->roundDetails(round));
             content.addView(card);gap(content,9);
         }
@@ -816,9 +847,16 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
             names.addView(text(name,16,WHITE,true));gap(names,5);
             names.addView(text(active?"● Active":"● Benched",12,active?GREEN:MUTED,false));
             top.addView(names,new LinearLayout.LayoutParams(0,-2,1));
-            int score=scoreOf(id,rounds);
+            int score=balanceOf(id,false);
             TextView points=text(ScoreboardModel.points(score),17,score>0?GREEN:score<0?RED:MUTED,true);
-            points.setTag(new MotionEngine.Anchor("player-score:"+id,score,true));top.addView(points);
+            points.setTag(new MotionEngine.Anchor("player-score:"+id,score,true));
+            if(played(id,computerGames)==0)top.addView(points);
+            else{
+                int computer=balanceOf(id,true);LinearLayout both=column();both.setGravity(Gravity.END);
+                both.addView(text(ScoreKind.MAIN,10,MUTED,false),lp(-2,-2));both.addView(points,lp(-2,-2));gap(both,5);
+                both.addView(text(ScoreKind.COMPUTER,10,MUTED,false),lp(-2,-2));both.addView(text(ScoreboardModel.points(computer),14,computer>0?GREEN:computer<0?RED:MUTED,true),lp(-2,-2));
+                top.addView(both,lp(-2,-2));
+            }
             TextView open=text("›",20,MUTED,false);pad(open,10,0,0,2);open.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);top.addView(open);
             card.addView(top);
             card.setClickable(true);
@@ -856,7 +894,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         return word.substring(0,word.offsetByCodePoints(0,1));
     }
     private List<Map<String,Object>> rankedPlayers() {
-        return rankedFor(gameRounds());
+        return rankedFor(scoredRounds());
     }
 
     private List<Map<String,Object>> rankedFor(List<Map<String,Object>> games) {
@@ -867,10 +905,14 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
     }
 
     private List<Map<String,Object>> filteredRounds() {
-        if("all".equals(rankFilter))return gameRounds();
+        return filteredRounds(computerScores);
+    }
+    private List<Map<String,Object>> filteredRounds(boolean computer) {
+        List<Map<String,Object>> source=computer?computerGames:mainGames;
+        if("all".equals(rankFilter))return source;
         DateRange range=DateRange.of(rankFilter,Instant.now(),ZoneId.systemDefault(),customStart,customEnd);
         List<Map<String,Object>> result=new ArrayList<>();
-        for(Map<String,Object> round:gameRounds())if(range.contains(time(round.get("timestamp"))))result.add(round);
+        for(Map<String,Object> round:source)if(range.contains(time(round.get("timestamp"))))result.add(round);
         return result;
     }
 
@@ -937,6 +979,12 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         int streak=winningStreak(pid,filteredRounds());
         if(streak>=2){content.addView(text(streak+"-round winning streak",14,GOLD,true));gap(content,12);}
         dateFilterBar(content);
+        LinearLayout both=panel();
+        for(boolean computer:new boolean[]{false,true}){
+            List<Map<String,Object>> source=filteredRounds(computer);int points=scoreOf(pid,source),count=played(pid,source);
+            line(both,computer?"Computer Score":"Main Score",ScoreboardModel.points(points)+" · "+count+(count==1?" round":" rounds"),points>0?GREEN:points<0?RED:MUTED);
+        }
+        content.addView(both);gap(content,12);scoreKindControls(content);
         List<Map<String,Object>> filtered=filteredRounds();
         List<Map<String,Object>> individual=new ArrayList<>();
         for(Map<String,Object> r:filtered)if(strings(r.get("playerIds")).contains(pid))individual.add(r);
@@ -970,7 +1018,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         // Equal points share a place, exactly as on the Ranks page.
         if(rankIndex>=0){int own=scoreOf(pid,filtered);for(Map<String,Object> other:ranked)if(scoreOf(id(other),filtered)==own)same++;while(rankIndex>0&&scoreOf(id(ranked.get(rankIndex-1)),filtered)==own)rankIndex--;}
         line(stats,"Rank",rankIndex<0?"—":(same>1?"Joint #":"#")+(rankIndex+1),GOLD);
-        line(stats,"Total Score",ScoreboardModel.points(totalScore),totalScore>0?GREEN:totalScore<0?RED:MUTED).setTag(new MotionEngine.Anchor("profile-score:"+pid+":"+rankFilter+":"+customStart+":"+customEnd,totalScore,true));
+        line(stats,"Total Score",ScoreboardModel.points(totalScore),totalScore>0?GREEN:totalScore<0?RED:MUTED).setTag(new MotionEngine.Anchor("profile-score:"+computerScores+":"+pid+":"+rankFilter+":"+customStart+":"+customEnd,totalScore,true));
         line(stats,"Rounds",String.valueOf(individual.size()),WHITE);
         line(stats,"Win Rate",individual.isEmpty()?"0%":Math.round(100.0*wins/individual.size())+"%",GOLD);
         line(stats,"Wins / Losses",wins+"W / "+losses+"L",WHITE);
@@ -1044,6 +1092,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
     private View roundDetailBody(Map<String,Object> round,boolean includeScores){
         LinearLayout body=DialogUi.body(this);
         DialogUi.fact(body,"Date",when(round.get("timestamp")),WHITE);
+        DialogUi.fact(body,"Counts in",ScoreKind.computer(round)?"Computer score":"Main score",WHITE);
         DialogUi.fact(body,"Hukum",str(round,"hukumName"),GOLD);
         DialogUi.fact(body,"Bid",str(round,"bid"),WHITE);
         boolean win="win".equals(str(round,"result"));
@@ -1072,13 +1121,13 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         rank.setGravity(Gravity.CENTER);r.addView(rank,lp(45,42));
         LinearLayout middle=column();
         middle.addView(text(str(p,"name"),16,WHITE,true));gap(middle,5);
-        List<Map<String,Object>> source=(tab==3 && currentRankData!=null)?currentRankData:gameRounds();
+        List<Map<String,Object>> source=(tab==3 && currentRankData!=null)?currentRankData:scoredRounds();
         int streak=winningStreak(id(p),source);
         middle.addView(text(played(id(p),source)+" played"+
                 (streak>=2?"  ·  "+streak+" wins in a row":""),12,MUTED,false));
         r.addView(middle,new LinearLayout.LayoutParams(0,-2,1));
         int score=scoreOf(id(p),source);
-        String context=rankFilter+":"+customStart+":"+customEnd;
+        String context=computerScores+":"+rankFilter+":"+customStart+":"+customEnd;
         TextView points=text(ScoreboardModel.points(score),19,score>0?GREEN:score<0?RED:MUTED,true);
         points.setTag(new MotionEngine.Anchor("rank-score:"+context+":"+id(p),score,true));r.addView(points);
         card.setTag(new MotionEngine.Anchor("rank:"+context+":"+id(p)));
@@ -1094,18 +1143,21 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         if(on)getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
     private List<Map<String,Object>> scoreboardSource(boolean home){
-        if(!home)return ranksSessions?SessionLeaderboard.rounds(gameRounds(),sessions,selectedSessionId):AdvancedAnalytics.games(gameRounds());
-        return AdvancedAnalytics.scope(AdvancedAnalytics.games(gameRounds()),sessions,scoreboardScope);
+        if(!home)return ranksSessions?SessionLeaderboard.rounds(gameRounds(),sessions,selectedSessionId):AdvancedAnalytics.games(scoredRounds());
+        return AdvancedAnalytics.scope(AdvancedAnalytics.games(scoredRounds()),sessions,homeScope());
     }
+    /** The active session is always a manual one, so computer scores only have a lifetime view on Home. */
+    private String homeScope(){return computerScores?"all":scoreboardScope;}
     private ScoreboardModel scoreboardModel(boolean home){
         if(!home&&ranksSessions)return SessionLeaderboard.model(players,gameRounds(),sessions,selectedRankSession(),sessionScores==null?null:sessionScores.boards.get(selectedSessionId));
         // Live/session projections stay uncached. Saved all-time models change only
         // when the coherent tracker dataset changes, which clears this bounded map.
-        String key=home&&"current".equals(scoreboardScope)?"home:current":"lifetime";
-        return savedScoreboardModels.computeIfAbsent(key,k->new ScoreboardModel(players,scoreboardSource(home),AdvancedAnalytics.scope(gameRounds(),sessions,"current")));
+        String key=home&&"current".equals(homeScope())?"home:current":computerScores?"lifetime:computer":"lifetime";
+        return savedScoreboardModels.computeIfAbsent(key,k->{ScoreboardModel built=new ScoreboardModel(players,scoreboardSource(home),AdvancedAnalytics.scope(scoredRounds(),sessions,"current"));built.withoutSession=computerScores;return built;});
     }
     private String scoreboardContext(boolean home){
-        if(!home)return ranksSessions?"session:"+selectedSessionId:"lifetime";
+        if(!home)return ranksSessions?"session:"+selectedSessionId:computerScores?"lifetime:computer":"lifetime";
+        if(computerScores)return "home:computer";
         Map<String,Object> session=activeSession();String scope="current".equals(scoreboardScope)?"current:"+(session==null?"none":id(session))+":":"";
         String range=home?"home":rankFilter+":"+customStart+":"+customEnd;
         if(!home&&!"all".equals(rankFilter))range+=":"+DateRange.of(rankFilter,Instant.now(),ZoneId.systemDefault(),customStart,customEnd).start;
@@ -1114,10 +1166,11 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
     private ScoreboardPage scoreboardPage(LinearLayout target,ScoreboardModel model,boolean home){
         String context=scoreboardContext(home);
         if(!context.equals(lastScoreboardContext)){scoreboardMoves.clear();scoreboardLeaderChanged=false;lastScoreboardContext=context;}
-        return new ScoreboardPage(this,motion,target,model,scoreboardContext(home),scoreboardMoves,model.sessionView||activeSession()!=null,scoreboardLeaderChanged&&scoreMotion!=null,pid->{boolean exists=false;for(Map<String,Object> p:players)if(pid.equals(id(p)))exists=true;if(!exists){Toast.makeText(this,"This name only played in this session",Toast.LENGTH_SHORT).show();return;}profileId=pid;tab=5;profileRoundVisible=20;render(true);});
+        return new ScoreboardPage(this,motion,target,model,scoreboardContext(home),scoreboardMoves,model.sessionView||activeSession()!=null&&(!computerScores||!home&&ranksSessions),scoreboardLeaderChanged&&scoreMotion!=null,pid->{boolean exists=false;for(Map<String,Object> p:players)if(pid.equals(id(p)))exists=true;if(!exists){Toast.makeText(this,"This name only played in this session",Toast.LENGTH_SHORT).show();return;}profileId=pid;tab=5;profileRoundVisible=20;render(true);});
     }
     private void scoreboardControls(LinearLayout target,boolean dates){
         if(dates){rankSessionControls(target);return;}
+        if(computerScores){target.addView(text("Lifetime points against the computer",13,MUTED,false));gap(target,12);return;}
         LinearLayout choices=row();choices.setPadding(dp(3),dp(3),dp(3),dp(3));choices.setBackground(DialogUi.background(this,0xFF17191F,13));
         for(String scope:new String[]{"all","current"}){
             boolean selected=scope.equals(scoreboardScope);TextView choice=text((selected?"✓ ":"")+("all".equals(scope)?"Lifetime":"Current Session"),13,selected?GOLD:MUTED,true);
@@ -1142,7 +1195,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
     private boolean selectedSessionLive(Map<String,Object> session){if(!SessionLeaderboard.active(session))return false;if(!SessionLeaderboard.online(session)||!SessionLeaderboard.id(session).startsWith("cf2_"))return liveConnected;return sessionScores!=null&&selectedSessionId.equals(SessionLeaderboard.id(session))&&sessionScores.connected;}
     private void rankSessionControls(LinearLayout target){
         LinearLayout toggle=row();toggle.setBackground(DialogUi.background(this,0xFF17191F,13));toggle.setPadding(dp(3),dp(3),dp(3),dp(3));for(boolean session:new boolean[]{false,true}){TextView option=text((ranksSessions==session?"✓ ":"")+(session?"Sessions":"Lifetime"),13,ranksSessions==session?GOLD:MUTED,true);option.setGravity(Gravity.CENTER);option.setMinHeight(dp(48));option.setFocusable(true);if(ranksSessions==session)option.setBackground(DialogUi.background(this,0xFF393126,10));option.setOnClickListener(v->{ranksSessions=session;settings.edit().putBoolean("ranks_sessions",session).apply();scoreboardMoves.clear();scoreMotion=null;render(true);});toggle.addView(option,new LinearLayout.LayoutParams(0,-2,1));}target.addView(toggle);gap(target,10);
-        if(!ranksSessions){target.addView(text("All-time lifetime game points",13,MUTED,false));gap(target,12);return;}
+        if(!ranksSessions){scoreKindControls(target);target.addView(text(computerScores?"Lifetime points against the computer":"All-time lifetime game points",13,MUTED,false));gap(target,12);return;}
         Map<String,Object> selected=selectedRankSession();String label=selected==null?"Select Session  ▾":str(selected,"sessionName")+"  ▾";TextView choose=button(label,false,this::showSessionPicker);choose.setContentDescription("Select Session");choose.setBackground(DialogUi.background(this,0xFF24262E,14));target.addView(choose);gap(target,7);
         if(selected!=null){boolean live=selectedSessionLive(selected);String status=live?"● LIVE":SessionLeaderboard.active(selected)?"Active · saved scores":"Completed";Map<String,Object> remote=sessionScores==null?null:sessionScores.boards.get(selectedSessionId);if(remote!=null&&AdvancedAnalytics.number(remote.get("pendingExports"))>0)status+=" · history still updating";if(live&&Boolean.TRUE.equals(selected.get("paused")))status+=" · paused";status+=" · "+sessionDate(selected);target.addView(text(status,12,live?GREEN:MUTED,false));if(SessionLeaderboard.online(selected)&&sessionScores!=null&&!sessionScores.connected&&!sessionScores.message.isEmpty())target.addView(text(sessionScores.message,11,MUTED,false));}
         gap(target,12);
@@ -1171,7 +1224,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
     private void ranksPage() {
         title(content,"Leaderboard","Every point. Every position.");scoreboardControls(content,true);
         List<Map<String,Object>> games=scoreboardSource(false);currentRankData=games;ScoreboardModel model=scoreboardModel(false);
-        if(model.rows.isEmpty())empty(ranksSessions?(selectedRankSession()==null?"Select a session to see its leaderboard.":"No completed rounds available yet."):"No saved lifetime rounds available yet.");
+        if(model.rows.isEmpty())empty(ranksSessions?(selectedRankSession()==null?"Select a session to see its leaderboard.":"No completed rounds available yet."):computerScores?"No rounds against the computer yet.":"No saved lifetime rounds available yet.");
         ScoreboardPage page=scoreboardPage(content,model,false);page.podium(()->{visibleRankCount=model.rows.size();render(false);});
         gap(content,10);quickActions("Big Scoreboard",()->{bigOriginScroll=scroll.getScrollY();bigKeepAwake=settings.getBoolean("keep_awake",false);tab=10;render(true);},"Score Chart",()->{chartOriginScroll=scroll.getScrollY();tab=11;render(true);});gap(content,5);
         page.cards(false,visibleRankCount);
@@ -1198,7 +1251,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         scoreboardControls(content,true);
         if(!hasData&&!ranksSessions){empty("No saved table is available yet.");return;}
         ScoreboardModel model=scoreboardModel(false);
-        if(model.rows.isEmpty())empty(ranksSessions?(selectedRankSession()==null?"Select a session to see its leaderboard.":"No completed rounds available yet."):"No saved lifetime rounds available yet.");
+        if(model.rows.isEmpty())empty(ranksSessions?(selectedRankSession()==null?"Select a session to see its leaderboard.":"No completed rounds available yet."):computerScores?"No rounds against the computer yet.":"No saved lifetime rounds available yet.");
         scoreboardPage(content,model,false).cards(true,model.rows.size());
     }
     private void historyPage() {
@@ -1274,7 +1327,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         pad(flag,10,7,10,7);
         head.addView(flag);
         card.addView(head);gap(card,5);
-        card.addView(text("Bid "+str(r,"bid")+"  •  "+when(r.get("timestamp")),12,MUTED,false));
+        card.addView(text("Bid "+str(r,"bid")+"  •  "+when(r.get("timestamp"))+kindSuffix(r),12,MUTED,false));
         gap(card,8);
         String team=android.text.TextUtils.join(", ",strings(r.get("partnerNames")));
         card.addView(text("Partners: "+(team.isEmpty()?"—":team),12,MUTED,false));
@@ -1949,15 +2002,15 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         return out;
     }
     private void shareLeaderboard() {
-        if(tab==3||tab==10){ScoreboardModel board=scoreboardModel(false);if(board.rows.isEmpty()){Toast.makeText(this,"No session scores to share",Toast.LENGTH_SHORT).show();return;}List<NativeImageShare.RankRow> rows=new ArrayList<>();for(ScoreboardModel.Row r:board.rows)rows.add(new NativeImageShare.RankRow(r.name,r.points,r.played,r.wins,r.losses,r.asHukum,r.asPartner));Map<String,Object> selected=selectedRankSession();NativeImageShare.leaderboard(this,ranksSessions&&selected!=null?str(selected,"sessionName"):"Lifetime · All Time",rows);return;}
-        List<Map<String,Object>> selected=AdvancedAnalytics.scope(AdvancedAnalytics.dates(gameRounds(),rankFilter,Instant.now(),ZoneId.systemDefault(),customStart,customEnd),sessions,scoreboardScope);
+        if(tab==3||tab==10){ScoreboardModel board=scoreboardModel(false);if(board.rows.isEmpty()){Toast.makeText(this,"No session scores to share",Toast.LENGTH_SHORT).show();return;}List<NativeImageShare.RankRow> rows=new ArrayList<>();for(ScoreboardModel.Row r:board.rows)rows.add(new NativeImageShare.RankRow(r.name,r.points,r.played,r.wins,r.losses,r.asHukum,r.asPartner));Map<String,Object> selected=selectedRankSession();NativeImageShare.leaderboard(this,ranksSessions&&selected!=null?str(selected,"sessionName"):ScoreKind.name(computerScores)+" · Lifetime · All Time",rows);return;}
+        List<Map<String,Object>> selected=AdvancedAnalytics.scope(AdvancedAnalytics.dates(scoredRounds(),rankFilter,Instant.now(),ZoneId.systemDefault(),customStart,customEnd),sessions,homeScope());
         if(selected.isEmpty()){
             Toast.makeText(this,"No ranks in this period",Toast.LENGTH_SHORT).show();
             return;
         }
         String label="custom".equals(rankFilter)?(customStart==0?"Any start":dateOnly(customStart))+" – "+(customEnd==0?"Any end":dateOnly(customEnd)):"all".equals(rankFilter)?"All Time":
                 rankFilter.substring(0,1).toUpperCase(Locale.ROOT)+rankFilter.substring(1);
-        NativeImageShare.leaderboard(this,("current".equals(scoreboardScope)?"Current session · ":"")+label+"  ·  "+dateOnly(System.currentTimeMillis()),shareRankRows(selected));
+        NativeImageShare.leaderboard(this,ScoreKind.name(computerScores)+" · "+("current".equals(homeScope())?"Current session · ":"")+label+"  ·  "+dateOnly(System.currentTimeMillis()),shareRankRows(selected));
     }
     private void shareRound(Map<String,Object> round) {
         List<NativeImageShare.ScoreRow> rows=new ArrayList<>();
@@ -1969,7 +2022,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
             String role=pid.equals(hukumId)?"hukum":partners.contains(pid)?"partner":"opponent";
             rows.add(new NativeImageShare.ScoreRow(roundName(round,pid),role,num(changes.get(pid))));
         }
-        NativeImageShare.round(this,when(round.get("timestamp")),str(round,"hukumName"),
+        NativeImageShare.round(this,when(round.get("timestamp"))+kindSuffix(round),str(round,"hukumName"),
                 str(round,"result"),num(round.get("bid")),rows);
     }
     private void shareSession(Map<String,Object> source) {
@@ -2038,7 +2091,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
             List<Map<String,Object>> games=gameRounds();List<String> index=searchIndex();
             for(int i=0;i<games.size();i++)if(index.get(i).contains(query)){
                 Map<String,Object> round=games.get(i);
-                if(shown<searchVisible){shown++;results.addView(button("♛  "+str(round,"hukumName")+" · "+str(round,"bid")+" · "+when(round.get("timestamp")),false,()->roundActions(round)));gap(results,8);}
+                if(shown<searchVisible){shown++;results.addView(button("♛  "+str(round,"hukumName")+" · "+str(round,"bid")+" · "+when(round.get("timestamp"))+kindSuffix(round),false,()->roundActions(round)));gap(results,8);}
                 matches++;count++;
             }
             for(Map<String,Object> session:sessions)if(str(session,"sessionName").toLowerCase(Locale.ROOT).contains(query)){
@@ -2055,17 +2108,18 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
     }
     private void analyticsPage(){
         title(content,"Table Analytics","Explore player form, partnerships, bids and session records");
+        scoreKindControls(content);
         dateFilterBar(content);
         if(!hasData){empty("No scores loaded yet.");content.addView(text("Connect to the internet once. After that, Analytics also works offline.",14,MUTED,false));return;}
         Instant now=Instant.now();ZoneId zone=ZoneId.systemDefault();DateRange range=DateRange.of(rankFilter,now,zone,customStart,customEnd);
-        String key=rankFilter+"|"+range.start+"|"+range.end+"|"+zone.getId()+"|"+analyticsState.scope;
+        String key=rankFilter+"|"+range.start+"|"+range.end+"|"+zone.getId()+"|"+analyticsState.scope+"|"+computerScores;
         if(analyticsCache==null||!key.equals(analyticsCacheKey)){
             if(key.equals(analyticsFailureKey)){content.addView(text("Could not calculate analytics. Your saved scores are unchanged.",14,MUTED,false));content.addView(button("Retry analytics",false,()->{analyticsFailureKey=null;render(false);}));return;}
             content.addView(text("Loading analytics…",14,MUTED,false));analyticsRenderedKey=null;
             if(!key.equals(analyticsPendingKey)){
                 if(analyticsTask!=null)analyticsTask.cancel(true);analyticsWorker.getQueue().clear();analyticsPendingKey=key;
                 final long generation=dataGeneration;final String filter=rankFilter,scopeId=analyticsState.scope;final long from=customStart,to=customEnd;
-                final List<Map<String,Object>> people=new ArrayList<>(players),games=new ArrayList<>(gameRounds()),catalog=new ArrayList<>(sessions);
+                final List<Map<String,Object>> people=new ArrayList<>(players),games=new ArrayList<>(scoredRounds()),catalog=new ArrayList<>(sessions);
                 analyticsTask=analyticsWorker.submit(()->{try{List<Map<String,Object>> scope=AdvancedAnalytics.scope(AdvancedAnalytics.dates(games,filter,now,zone,from,to),catalog,scopeId);AdvancedAnalytics.Report calculated=new AdvancedAnalytics.Report(people,scope,catalog);
                     clock.post(()->{if(isDestroyed()||isFinishing()||generation!=dataGeneration||!key.equals(analyticsPendingKey))return;analyticsCache=calculated;analyticsCacheKey=key;analyticsPendingKey=null;if(tab==7&&resumed)render(false);});
                 }catch(Exception failure){clock.post(()->{if(isDestroyed()||generation!=dataGeneration||!key.equals(analyticsPendingKey))return;analyticsFailureKey=key;analyticsPendingKey=null;if(tab==7&&resumed)render(false);});}});
@@ -2095,7 +2149,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         if(rows.isEmpty()){Toast.makeText(this,"No rounds in this selection",Toast.LENGTH_SHORT).show();return;}
         String scope="all".equals(analyticsState.scope)?"All sessions":"current".equals(analyticsState.scope)?"Current session":"previous".equals(analyticsState.scope)?"Previous session":"unassigned".equals(analyticsState.scope)?"Unassigned rounds":"Selected session";
         String dates="custom".equals(rankFilter)?(customStart==0?"Any start":dateOnly(customStart))+" – "+(customEnd==0?"Any end":dateOnly(customEnd)):"all".equals(rankFilter)?"All Time":rankFilter;
-        NativeImageShare.leaderboard(this,"Analytics · "+dates+" · "+scope,rows);
+        NativeImageShare.leaderboard(this,ScoreKind.name(computerScores)+" · Analytics · "+dates+" · "+scope,rows);
     }
     private int studioRoundVisible=20,studioSessionVisible=20;
     private void shareStudioPage(){
@@ -2105,7 +2159,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         for(String style:new String[]{"classic","emerald","midnight"}){
             content.addView(button((style.equals(selected)?"●  ":"○  ")+style.toUpperCase(Locale.ROOT),style.equals(selected),()->{settings.edit().putString("share_style",style).apply();render(false);motion.enter(content,0);}));gap(content,8);
         }
-        gap(content,12);dateFilterBar(content);
+        gap(content,12);scoreKindControls(content);dateFilterBar(content);
         content.addView(button("Preview Rankings",true,this::shareLeaderboard));gap(content,12);
         label(content,"ROUNDS IN SELECTED PERIOD");
         List<Map<String,Object>> shareRounds=filteredRounds();int roundCount=Math.min(studioRoundVisible,shareRounds.size());

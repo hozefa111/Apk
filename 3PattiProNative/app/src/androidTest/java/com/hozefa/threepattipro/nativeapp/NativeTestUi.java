@@ -52,4 +52,13 @@ final class NativeTestUi {
         }
         throw new AssertionError("UI motion and layout did not settle before input");
     }
+    /**
+     * Removes the extra player of the saving tests directly in the test database. A test that ran out of time on a slow
+     * machine could not remove it itself, and then every later test that expects three players failed as well.
+     */
+    static void removeExtraPlayer()throws Exception{
+        org.junit.Assert.assertTrue(BuildConfig.USE_EMULATORS);
+        okhttp3.Request request=new okhttp3.Request.Builder().url("http://10.0.2.2:8080/v1/projects/demo-three-patti/databases/(default)/documents/players/round-save-extra").header("Authorization","Bearer owner").delete().build();
+        try(okhttp3.Response answer=new okhttp3.OkHttpClient().newCall(request).execute()){org.junit.Assert.assertTrue("Emulator HTTP "+answer.code(),answer.isSuccessful());}
+    }
 }

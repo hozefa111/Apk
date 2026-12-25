@@ -29,9 +29,9 @@ public class NativeVoiceTest {
     private void await(String label)throws Exception{long end=System.currentTimeMillis()+30000;Throwable last=null;while(System.currentTimeMillis()<end){try{onView(withText(label)).check(matches(isDisplayed()));return;}catch(RuntimeException|AssertionError e){last=e;Thread.sleep(150);}}throw new AssertionError(label,last);}
     private void idle(ActivityScenario<MainActivity> scenario)throws Exception{NativeTestUi.awaitMotionIdle(scenario);Thread.sleep(300);}
     private void open(ActivityScenario<MainActivity> scenario)throws Exception{
-        await("Table Status");
+        await("Table Status");NativeTestUi.removeExtraPlayer();
         Tasks.await(FirebaseAuth.getInstance(FirebaseApp.getInstance("three-patti-native")).signInWithEmailAndPassword("tester@example.test","test-password-123"),20,TimeUnit.SECONDS);await("ADMIN");
-        long end=System.currentTimeMillis()+30000;java.util.concurrent.atomic.AtomicBoolean ready=new java.util.concurrent.atomic.AtomicBoolean();
+        long end=System.currentTimeMillis()+80000;java.util.concurrent.atomic.AtomicBoolean ready=new java.util.concurrent.atomic.AtomicBoolean();
         while(System.currentTimeMillis()<end){scenario.onActivity(a->ready.set((Boolean)field(a,"liveConnected")&&!(Boolean)field(a,"busy")&&((List<?>)field(a,"players")).size()==3));if(ready.get())break;Thread.sleep(100);}assertTrue("Verified three-player voice fixture",ready.get());
         idle(scenario);onView(withContentDescription("Round")).perform(click());idle(scenario);
         onView(withText("Add round by voice")).perform(scrollTo(),click());await("Voice Round · PLAYERS");
