@@ -82,6 +82,16 @@ public class OnlineGameTest {
    onlineUi(a->assertFalse("Back must not close Play Online",a.isFinishing()));js(s,"rememberSolo(null);0");
   }finally{quiesceAndFinish();}}
  }
+ /** Several tables can be open at the same time: the start page lists them first and every row opens its own table. */
+ @Test public void severalOpenTablesComeFirstAndEachOpensItsOwn()throws Exception{needsWebView();
+  try(ActivityScenario<OnlineGameActivity> s=ActivityScenario.launch(OnlineGameActivity.class)){try{
+   liveHand(s);
+   js(s,"window.opened='';window.table=(n,name,status)=>({roomId:'cf2_'+String(n).repeat(32),code:'V2TABLE'+n,sessionName:name,status:status,revision:1});api=async b=>{if(b.operation==='liveRooms')return {rooms:[table(1,'Friday table','playing'),table(2,'Family table','lobby')]};throw Error('No server in this test');};enter=async id=>{window.opened=id;};admin=true;leaveRoomView();0");
+   until("Both tables come first",10000,()->"\"Friday table,Family table\"".equals(js(s,"[...document.querySelectorAll('main>.open-tables:first-child .room-link strong')].map(e=>e.textContent).join()")));
+   js(s,"document.querySelectorAll('.open-tables .room-link')[1].click();0");until("The second table opens",5000,()->"true".equals(js(s,"opened===table(2).roomId")));
+   js(s,"document.querySelector('[data-action=\"new-table\"]').click();0");until("The form for another table is on the screen",8000,()->"true".equals(js(s,"(()=>{const name=document.querySelector('#create input[name=sessionName]'),box=name.getBoundingClientRect();return document.activeElement===name&&box.top>=0&&box.bottom<=innerHeight;})()")));
+  }finally{quiesceAndFinish();}}
+ }
  @Test public void backAsksBeforeLeavingARunningHandAndTheScreenStaysOn()throws Exception{needsWebView();
   try(ActivityScenario<OnlineGameActivity> s=ActivityScenario.launch(OnlineGameActivity.class)){
    java.util.concurrent.atomic.AtomicBoolean seen=new java.util.concurrent.atomic.AtomicBoolean();
