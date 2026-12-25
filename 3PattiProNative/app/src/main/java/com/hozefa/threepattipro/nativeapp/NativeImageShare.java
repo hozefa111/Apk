@@ -124,6 +124,8 @@ public final class NativeImageShare {
     }
 
     private static String score(long n){return n==0?"0":n>0?"+"+n:String.valueOf(n);}
+    /** Equal points share a place, exactly as on the Ranks page. The rows arrive sorted by points. */
+    static int place(List<RankRow> rows,int index){int first=index;while(first>0&&rows.get(first-1).score==rows.get(index).score)first--;return first+1;}
     public static void round(Activity activity,String date,String hukum,String result,int bid,List<ScoreRow> rows){
         final List<ScoreRow> snapshot=rows==null?Collections.emptyList():new ArrayList<>(rows);
         RENDERER.execute(()->renderRound(activity,date,hukum,result,bid,snapshot));
@@ -185,8 +187,8 @@ public final class NativeImageShare {
                 card.sectionStart("LEADERBOARD  •  "+rows.size()+" PLAYERS",section);
                 for(int i=0;i<count;i++){
                     RankRow r=rows.get(start+i);
-                    int at=t+100+i*105,position=start+i;
-                    String medal="#"+(position+1);
+                    int at=t+100+i*105;
+                    String medal="#"+place(rows,start+i);
                     card.draw(medal+"  "+r.name,PAD+32,at,31,WHITE,true,Paint.Align.LEFT,550);
                     card.draw(score(r.score),RIGHT-32,at,32,r.score>=0?GREEN:RED,true,Paint.Align.RIGHT,215);
                     card.draw(r.rounds+"R    "+r.wins+"W/"+r.losses+"L     ♛"+r.hukum+"    ◆"+r.partners,
@@ -245,8 +247,8 @@ public final class NativeImageShare {
                 card.sectionStart("LEADERBOARD  •  "+ranked.size()+" PLAYERS",rankHeight);
                 for(int i=0;i<rankCount;i++){
                     RankRow person=ranked.get(rankPosition+i);
-                    int top=at+105+i*86,position=rankPosition+i;
-                    String prefix="#"+(position+1);
+                    int top=at+105+i*86;
+                    String prefix="#"+place(ranked,rankPosition+i);
                     card.draw(prefix+"  "+person.name,PAD+35,top,29,WHITE,true,Paint.Align.LEFT,530);
                     card.draw(score(person.score),RIGHT-33,top,29,
                             person.score>=0?GREEN:RED,true,Paint.Align.RIGHT,225);
@@ -356,7 +358,7 @@ public final class NativeImageShare {
                     if(target==null)throw new IOException("Gallery unavailable");created.add(target);copy(activity,source,target);
                 }
                 for(Uri target:created){android.content.ContentValues values=new android.content.ContentValues();values.put(android.provider.MediaStore.Images.Media.IS_PENDING,0);activity.getContentResolver().update(target,values,null,null);}
-                activity.runOnUiThread(()->android.widget.Toast.makeText(activity,"Saved "+images.size()+" images to Pictures/3 Patti PRO",android.widget.Toast.LENGTH_LONG).show());
+                activity.runOnUiThread(()->android.widget.Toast.makeText(activity,(images.size()==1?"Image saved":images.size()+" images saved")+" in Pictures/3 Patti PRO",android.widget.Toast.LENGTH_LONG).show());
             }catch(Exception error){for(Uri target:created)try{activity.getContentResolver().delete(target,null,null);}catch(Exception cleanup){error.addSuppressed(cleanup);}errorToast(activity,error);}
         });
     }
@@ -387,7 +389,7 @@ public final class NativeImageShare {
                 Uri parent=android.provider.DocumentsContract.buildDocumentUriUsingTree(tree,android.provider.DocumentsContract.getTreeDocumentId(tree));
                 for(Uri source:sources){Uri target=android.provider.DocumentsContract.createDocument(activity.getContentResolver(),parent,"image/png","3patti-"+System.nanoTime()+".png");if(target==null)throw new IOException("Cannot create image");created.add(target);copy(activity,source,target);}
                 draft.edit().putString("last_folder",tree.toString()).apply();
-                activity.runOnUiThread(()->android.widget.Toast.makeText(activity,"Saved "+sources.size()+" images",android.widget.Toast.LENGTH_LONG).show());
+                activity.runOnUiThread(()->android.widget.Toast.makeText(activity,sources.size()==1?"Image saved":sources.size()+" images saved",android.widget.Toast.LENGTH_LONG).show());
             }catch(Exception error){
                 for(Uri target:created)try{android.provider.DocumentsContract.deleteDocument(activity.getContentResolver(),target);}catch(Exception cleanup){error.addSuppressed(cleanup);}
                 errorToast(activity,error);
@@ -398,7 +400,7 @@ public final class NativeImageShare {
         android.util.Log.e("NativeImageShare","Image export failed",ex);
         activity.runOnUiThread(()->{
             if(!activity.isFinishing())android.widget.Toast.makeText(activity,
-                    "Image export failed: "+ex.getMessage(),android.widget.Toast.LENGTH_LONG).show();
+                    "The image could not be made. "+PlainError.text(ex),android.widget.Toast.LENGTH_LONG).show();
         });
     }
 

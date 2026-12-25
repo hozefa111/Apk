@@ -94,7 +94,8 @@ final class DialogUi {
         Button[] buttons={dialog.getButton(AlertDialog.BUTTON_NEGATIVE),dialog.getButton(AlertDialog.BUTTON_NEUTRAL),dialog.getButton(AlertDialog.BUTTON_POSITIVE)};
         LinearLayout bar=null;float required=0;int count=0;
         for(Button button:buttons)if(button!=null&&button.getVisibility()==View.VISIBLE){
-            String label=button.getText().toString();boolean destructive=label.equalsIgnoreCase("Delete")||label.equalsIgnoreCase("Clear All");int color=destructive?RED:GOLD;
+            // "Delete all" and "Delete selected" were gold like any harmless button.
+            String label=button.getText().toString(),action=label.toLowerCase(java.util.Locale.ROOT);boolean destructive=action.startsWith("delete")||action.startsWith("clear");int color=destructive?RED:GOLD;
             button.setAllCaps(false);button.setTextColor(new ColorStateList(new int[][]{new int[]{android.R.attr.state_enabled},new int[]{}},new int[]{color,MUTED}));
             button.setTextSize(14);button.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));button.setMaxLines(3);button.setMinHeight(dp(c,48));
             required+=Math.max(dp(c,64),button.getPaint().measureText(label)+dp(c,32));count++;

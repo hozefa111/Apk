@@ -77,4 +77,5 @@ public class BulkWritePlanTest {
         write.getJSONObject("updateMask").getJSONArray("fieldPaths").put("scoreChanges");
         try{BulkWritePlan.create("demo-test","user","rename",new JSONArray().put(write));fail();}catch(IOException expected){}
     }
+    @Test public void messagesNameTheThingAndNeverItsInternalId(){assertEquals("a player",BulkWritePlan.what("players/x1"));assertEquals("a round",BulkWritePlan.what("rounds/x1"));assertEquals("a session",BulkWritePlan.what("sessions/x1"));}
 }
