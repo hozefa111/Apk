@@ -1,0 +1,44 @@
+name: Same machine comparison of two versions
+on:
+  push:
+    branches: [claude/diagnose-save-30]
+permissions:
+  contents: read
+jobs:
+  pair:
+    name: machine-${{ matrix.run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      JAVA_TOOL_OPTIONS: -Xmx768m
+      NODE_OPTIONS: --max-old-space-size=512
+      RUN: ${{ matrix.run }}
+    strategy:
+      fail-fast: false
+      matrix:
+        run: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: tools}
+      - uses: actions/checkout@v4
+        with: {path: old, fetch-depth: 0}
+      - run: cp -r old new && git -C old checkout -q 4230165 && git -C new checkout -q 89ec56f
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: 21}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - uses: gradle/actions/setup-gradle@v4
+        with: {gradle-version: '8.9'}
+      - run: npm ci --prefix new/3PattiProNative/tests/online-backend/functions/online --no-audit --no-fund --fetch-timeout=30000 --fetch-retries=2 & npm install --global firebase-tools@15.34.0 --no-audit --no-fund --fetch-timeout=30000 --fetch-retries=2; wait
+      - run: |
+          export JAVA_TOOL_OPTIONS=-Xmx2g
+          gradle -q -p old/3PattiProNative assembleSandbox assembleSandboxAndroidTest && gradle -q -p new/3PattiProNative assembleSandbox assembleSandboxAndroidTest
+      - run: sudo chmod 666 /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim
+          script: bash tools/.github/pair.sh
