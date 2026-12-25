@@ -57,7 +57,7 @@ public final class OnlineGameActivity extends Activity {
    app=FirebaseApp.initializeApp(this,new FirebaseOptions.Builder().setProjectId(project).setApiKey(BuildConfig.USE_EMULATORS?"demo-key":getString(com.hozefa.threepattipro.nativeapp.R.string.firebase_web_api_key)).setApplicationId("1:570573461138:web:4414d0ce87282b91b2f84b").build(),"three-patti-native");
    if(BuildConfig.USE_EMULATORS)FirebaseAuth.getInstance(app).useEmulator("10.0.2.2",9099);
   }auth=FirebaseAuth.getInstance(app);
-  WebSettings settings=web.getSettings();settings.setJavaScriptEnabled(true);settings.setDomStorageEnabled(true);settings.setAllowFileAccess(false);settings.setAllowContentAccess(false);settings.setMixedContentMode(BuildConfig.USE_EMULATORS?WebSettings.MIXED_CONTENT_ALWAYS_ALLOW:WebSettings.MIXED_CONTENT_NEVER_ALLOW);settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
+  WebSettings settings=web.getSettings();settings.setJavaScriptEnabled(true);settings.setDomStorageEnabled(true);settings.setAllowFileAccess(false);settings.setAllowContentAccess(false);settings.setMixedContentMode(BuildConfig.USE_EMULATORS?WebSettings.MIXED_CONTENT_ALWAYS_ALLOW:WebSettings.MIXED_CONTENT_NEVER_ALLOW);settings.setCacheMode(WebSettings.LOAD_NO_CACHE);fitText();
   WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG);
   WebViewAssetLoader loader=new WebViewAssetLoader.Builder().addPathHandler("/assets/",new WebViewAssetLoader.AssetsPathHandler(this)).build();
   web.setWebChromeClient(new WebChromeClient());
@@ -95,6 +95,13 @@ if(u.getPath()==null||!u.getPath().startsWith("/assets/kali/")){if("1".equals(u.
   web.loadUrl(PAGE+(BuildConfig.USE_EMULATORS?"?emulator=1":"")+(code!=null&&code.matches("[A-Z2-9]{8}")?"#join="+code:""));
   exchange();
  }
+ /** The table cannot grow. With Android's large text, names were cut off and suits covered the card numbers. */
+ private void fitText(){
+  if(web==null)return;android.content.res.Configuration screen=getResources().getConfiguration();
+  int most=screen.screenWidthDp>=380&&screen.screenHeightDp>=700?115:100;
+  web.getSettings().setTextZoom(Math.min(Math.round(screen.fontScale*100),most));
+ }
+ @Override public void onConfigurationChanged(android.content.res.Configuration next){super.onConfigurationChanged(next);fitText();}
  private void deliverExchange(){
   String exchange=pendingExchange;pendingExchange=null;
   web.evaluateJavascript("delete document.documentElement.dataset.nativeIdentity;window.kaliAcceptExchange("+JSONObject.quote(exchange)+").then(function(){document.documentElement.dataset.nativeIdentity='ready';}).catch(function(){document.documentElement.dataset.nativeIdentity='failed';})",null);status.setText("Signing in securely…");checkIdentity(0);

@@ -596,7 +596,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         if(content==null||navigation==null)return;
         if(reset){scoreboardMoves.clear();scoreboardLeaderChanged=false;}
         int oldTab=displayedTab;screenEntry=reset||oldTab!=tab;displayedTab=tab;
-        if(tab==5&&oldTab!=5)profileOrigin=oldTab==0||oldTab==1||oldTab==6||oldTab==7||oldTab==10?oldTab:3;
+        if(tab==5&&oldTab!=5){profileOrigin=oldTab==0||oldTab==1||oldTab==6||oldTab==7||oldTab==10?oldTab:3;profileRoundVisible=20;}
         motion.cancelTree(content);
         sessionTimer=null;refreshSearch=null;
         applyScoreboardWake();
@@ -670,7 +670,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
     private void home() {
         title(content,"Table Status","3 Patti PRO · Live Game Dashboard");
         AppUpdate update=availableUpdate();
-        if(update!=null){content.addView(button("⬇  Update available · v"+update.version,true,()->offerUpdate(update)));gap(content,16);}
+        if(update!=null){content.addView(button("↓  Update available · v"+update.version,true,()->offerUpdate(update)));gap(content,16);}
         LinearLayout onlineCard=panel();
         onlineCard.setBackground(gradient(0xFF234C36,0xFF10271F,22));
         TextView onlineTitle=text("PLAY ONLINE",23,GOLD,true);leadingIcon(onlineTitle,R.drawable.ic_spade,24,GOLD);onlineCard.addView(onlineTitle);gap(onlineCard,8);
@@ -1653,7 +1653,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         final AlertDialog dialog=new MotionDialogBuilder(this,motion).setTitle(title).setView(field).setMessage(message).setNegativeButton("Cancel",null).setPositiveButton(action,null).create();
         dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
             String value=field.getText().toString().trim(),wrong=problem.apply(value);
-            if(wrong!=null){field.setError(wrong);motion.error(field);return;}
+            if(wrong!=null){field.requestFocus();/* Android shows the reason only beside the active field. */field.setError(wrong);motion.error(field);return;}
             dialog.dismiss();if(!value.equals(current))save.accept(value);
         }));
         dialog.show();return dialog;
@@ -1870,8 +1870,8 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         dialog.setOnDismissListener(v->{if(authDialog==dialog)authDialog=null;});
         dialog.setOnShowListener(v->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(btn->{
             String value=email.getText().toString().trim();
-            if(!android.util.Patterns.EMAIL_ADDRESS.matcher(value).matches()){email.setError("Enter a valid email");motion.error(email);return;}
-            if(password.length()==0){password.setError("Enter your password");motion.error(password);return;}
+            if(!android.util.Patterns.EMAIL_ADDRESS.matcher(value).matches()){email.requestFocus();email.setError("Enter a valid email");motion.error(email);return;}
+            if(password.length()==0){password.requestFocus();password.setError("Enter your password");motion.error(password);return;}
             if(!busy)api.signIn(value,password.getText().toString());
         }));dialog.show();
     }
@@ -2151,7 +2151,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
         shownPendingBulk=api!=null&&api.hasPendingBulkOperation();
         title(content,"Settings","Your preferences and backups");
         LinearLayout info=panel();line(info,"Account",loggedIn?"Admin":"Visitor",loggedIn?GREEN:MUTED);line(info,"Connection",liveConnected?"Live":"Offline",liveConnected?GREEN:RED);line(info,"App version","v"+BuildConfig.VERSION_NAME,WHITE);content.addView(info);gap(content,14);
-        AppUpdate ready=availableUpdate();content.addView(button(ready==null?"Check for updates":"⬇  Update available · v"+ready.version,ready!=null,()->checkForUpdate(true)));gap(content,14);
+        AppUpdate ready=availableUpdate();content.addView(button(ready==null?"Check for updates":"↓  Update available · v"+ready.version,ready!=null,()->checkForUpdate(true)));gap(content,14);
         content.addView(button(loggedIn?"Log out":"Admin login",false,loggedIn?this::confirmLogout:this::loginDialog));gap(content,14);
         android.widget.Switch compact=new android.widget.Switch(this);compact.setText("Compact round history");compact.setTextColor(WHITE);compact.setMinHeight(dp(56));compact.setChecked(settings.getBoolean("compact",false));compact.setOnCheckedChangeListener((v,b)->settings.edit().putBoolean("compact",b).apply());content.addView(compact);
         content.addView(button("Appearance · "+firstUpper(settings.getString("appearance","gold")),false,()->new MotionDialogBuilder(this,motion).setTitle("Appearance").setItems(new String[]{"Gold","Emerald","Midnight"},(d,w)->{int previous=BG;settings.edit().putString("appearance",new String[]{"gold","emerald","midnight"}[w]).apply();applyAppearance();buildShell();motion.theme(root,previous,BG);}).show()));gap(content,12);
@@ -2218,7 +2218,7 @@ public final class MainActivity extends Activity implements FirebaseGateway.List
             .setNegativeButton("Cancel",null).setPositiveButton("Continue",(d,w)->{
                 EditText confirm=new EditText(this);confirm.setSingleLine(true);confirm.setHint("Type CONFIRM");
                 AlertDialog dialog=new MotionDialogBuilder(this,motion).setTitle("Final confirmation").setView(confirm).setNegativeButton("Cancel",null).setPositiveButton("Clear All",null).create();
-                dialog.setOnShowListener(v->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(btn->{if(!"CONFIRM".equals(confirm.getText().toString().trim())){confirm.setError("Type CONFIRM exactly");motion.error(confirm);return;}dialog.dismiss();api.clearHistory(exportedFingerprint);exportedFingerprint=null;}));dialog.show();
+                dialog.setOnShowListener(v->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(btn->{if(!"CONFIRM".equals(confirm.getText().toString().trim())){confirm.requestFocus();confirm.setError("Type CONFIRM exactly");motion.error(confirm);return;}dialog.dismiss();api.clearHistory(exportedFingerprint);exportedFingerprint=null;}));dialog.show();
             }).show();
     }
     private void applyAppearance(){

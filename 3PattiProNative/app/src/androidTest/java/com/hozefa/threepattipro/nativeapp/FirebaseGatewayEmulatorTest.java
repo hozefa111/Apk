@@ -58,6 +58,15 @@ public class FirebaseGatewayEmulatorTest {
         for(String id:Arrays.asList("a","b","c"))request("PATCH","/players/"+id,new JSONObject().put("fields",new JSONObject().put("name",new JSONObject().put("stringValue","Player "+id)).put("active",new JSONObject().put("booleanValue",true))));
         startGateway();
     }
+    private java.util.function.Consumer<FirebaseGateway> beforeStart=g->{};
+    /** The app is opened without internet, so the saved login cannot be checked. It must come back by itself, without a password. */
+    @Test public void aLoginThatCouldNotBeCheckedReturnsWithTheConnection()throws Exception{
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(()->gateway.stop());AtomicInteger checks=new AtomicInteger();
+        beforeStart=g->{FirebaseGateway.TokenLookup real=g.tokenLookup;g.tokenLookup=(user,force)->checks.incrementAndGet()<=2?com.google.android.gms.tasks.Tasks.forException(new com.google.firebase.FirebaseNetworkException("Synthetic: no internet")):real.get(user,force);};
+        try{startGateway(false);}finally{beforeStart=g->{};}
+        assertTrue("Two checks failed first, "+checks.get()+" in all",checks.get()>=3);assertTrue(gateway.loggedIn());
+        CountDownLatch saved=new CountDownLatch(1);ready(()->gateway.write("Allowed again",token->{},saved::countDown,()->callbackFailed(notice.get())));completed(saved,"first change after the login came back");
+    }
     private void startGateway()throws Exception{startGateway(true);}
     private void startGateway(boolean signIn)throws Exception{
         live.set(false);busy.set(false);admin.set(false);
@@ -70,7 +79,7 @@ public class FirebaseGatewayEmulatorTest {
                 public void notice(String message){notice.set(message);android.util.Log.i("GatewayTest",message+"; live="+live.get()+" busy="+busy.get());}
                 public void busy(boolean value){busy.set(value);}
                 public void syncState(boolean value){syncEvent.set(System.currentTimeMillis());live.set(value);}
-            },"demo-key",System::currentTimeMillis,batchSize);gateway.start();gateway.refresh();started.countDown();
+            },"demo-key",System::currentTimeMillis,batchSize);beforeStart.accept(gateway);gateway.start();gateway.refresh();started.countDown();
         });assertTrue(started.await(5,TimeUnit.SECONDS));await(()->live.get()&&players.get().size()>=3);
         if(signIn)gateway.signIn("tester@example.test","test-password-123");await(()->admin.get()&&live.get()&&!busy.get());ready(()->{});
     }
