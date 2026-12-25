@@ -53,28 +53,25 @@ public class UiTourTest {
         return out;
     }
     private void load(boolean admin){on(a->{((FirebaseGateway)get(a,"api")).stop();a.authChanged(admin);a.dataUpdated(players(),rounds(),sessions());a.syncState(true);call(a,"render",new Class<?>[]{boolean.class},true);});}
-    private static void js(ActivityScenario<OnlineGameActivity> o,String code){o.onActivity(a->{try{java.lang.reflect.Field f=OnlineGameActivity.class.getDeclaredField("web");f.setAccessible(true);((android.webkit.WebView)f.get(a)).evaluateJavascript(code,null);}catch(Exception e){throw new RuntimeException(e);}});}
-    /** Only what v2.8.5 changed: practice in the real app, and the fixed screens and windows. */
+    /** Every second online round gets three computers, exactly as the server saves them. */
+    private static List<Map<String,Object>> mixed(){
+        List<Map<String,Object>> out=rounds();int n=0;
+        for(Map<String,Object> r:out)if("online".equals(r.get("source"))&&n++%4!=0){
+            int bid=((Number)r.get("bid")).intValue();boolean win="win".equals(r.get("result"));String me=n%3==0?"b":"a";
+            r.put("playerIds",Arrays.asList(me));r.put("hukumId",me);r.put("hukumName",me.equals("a")?NAMES[0]:NAMES[1]);r.put("partnerIds",Arrays.asList("bot_1"));r.put("partnerNames",Arrays.asList("Computer 2"));r.put("nonPartnerIds",Arrays.asList("bot_2","bot_3"));r.put("nonPartnerNames",Arrays.asList("Computer 3","Computer 4"));
+            r.put("participants",Arrays.asList(FirebaseGateway.map("playerId",me,"kind","human"),FirebaseGateway.map("playerId","bot_1","kind","bot"),FirebaseGateway.map("playerId","bot_2","kind","bot"),FirebaseGateway.map("playerId","bot_3","kind","bot")));
+            r.put("scoreChanges",FirebaseGateway.map(me,win?2*bid:-bid,"bot_1",win?bid:-bid/2,"bot_2",win?0:bid,"bot_3",win?0:bid));
+        }return out;
+    }
+    private void kind(boolean computer){on(a->{set(a,"computerScores",computer);call(a,"render",new Class<?>[]{boolean.class},true);});}
+    /** Only what the split into Main and vs Computer changes. */
     @Test(timeout=600000) public void tour()throws Exception{
         Assume.assumeTrue(BuildConfig.USE_EMULATORS);
-        s=ActivityScenario.launch(MainActivity.class);on(a->((FirebaseGateway)get(a,"api")).stop());shot("start-without-data");
-        load(true);on(a->set(a,"rosterFilter","benched"));tab(1);shot("players-benched-one");
-        on(a->{List<Map<String,Object>> all=players();for(Map<String,Object> p:all)p.put("active",true);a.dataUpdated(all,rounds(),sessions());});tab(1);shot("players-benched-none");on(a->set(a,"rosterFilter","all"));
-        on(a->{set(a,"tab",2);set(a,"hukum","a");set(a,"outcome","win");@SuppressWarnings("unchecked") Set<String> p=(Set<String>)get(a,"partners");p.clear();p.add("c");call(a,"render",new Class<?>[]{boolean.class},true);});bottom("round-save-ready");
-        on(a->{a.syncState(false);a.syncProblem("The connection was interrupted. Your saved scores stay visible.",System.currentTimeMillis()+60000L,false);});bottom("round-save-offline");
-        on(a->{a.syncProblem(null,0,false);a.syncState(true);call(a,"resetRound",NONE);});
-        on(a->set(a,"profileId","c"));tab(5);shot("profile");tab(1);
-        popup("long-notice",a->a.notice("Not saved: Someone changed this in the meantime. Refresh and try again. The newer version was kept."));
-        popup("name-taken",a->{android.app.AlertDialog d=(android.app.AlertDialog)call(a,"askName",new Class<?>[]{String.class,String.class,String.class,String.class,java.util.function.Function.class,java.util.function.Consumer.class},"Add Player",null,"Priya","Add",(java.util.function.Function<String,String>)v->"This name is already taken",(java.util.function.Consumer<String>)v->{});new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->d.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick(),150);});
-        popup("edit-name",a->call(a,"editPlayerDialog",MAP,players().get(2)));
-        popup("delete-final",a->call(a,"confirmMultipleDeletion",new Class<?>[]{String.class,Runnable.class},"Delete 2 selected rounds?",(Runnable)()->{}));
-        popup("session-summary",a->call(a,"showSessionSummary",MAP,sessions().get(2)));
-        if(android.os.Build.VERSION.SDK_INT<30)return;
-        try(ActivityScenario<OnlineGameActivity> o=ActivityScenario.launch(OnlineGameActivity.class)){
-            Thread.sleep(25000);shot("online-start");js(o,"document.querySelector('.practice-card').scrollIntoView({block:'center'})");shot("online-practice-card");
-            js(o,"document.querySelector('[data-action=\"practice-6\"]').click()");Thread.sleep(2500);shot("practice-dealt");
-            js(o,"window.p=setInterval(()=>{if(solo&&R.active(solo)&&solo.hand.turn===SOLO_ME&&!showingPlayback()&&own.cards.length>5)command(KaliBot.decide(R.publicState(solo),SOLO_ME,own.cards))},100)");Thread.sleep(26000);shot("practice-playing");
-            js(o,"clearInterval(window.p);reduced=true;window.p=setInterval(()=>{if(!solo||!R.active(solo))return;if(showingPlayback())clearCollection();else if(solo.hand.turn===SOLO_ME)command(KaliBot.decide(R.publicState(solo),SOLO_ME,own.cards))},60)");Thread.sleep(38000);shot("practice-result");
-        }
+        s=ActivityScenario.launch(MainActivity.class);on(a->{((FirebaseGateway)get(a,"api")).stop();a.authChanged(true);a.dataUpdated(players(),mixed(),sessions());a.syncState(true);call(a,"render",new Class<?>[]{boolean.class},true);});
+        tab(0);page("home-main",2);kind(true);page("home-computer",2);kind(false);tab(1);shot("players");
+        tab(3);page("ranks-main",2);kind(true);page("ranks-computer",2);tab(10);shot("big-computer");tab(11);shot("chart-computer");kind(false);
+        on(a->set(a,"profileId","a"));tab(5);page("profile-main",2);kind(true);shot("profile-computer");kind(false);
+        tab(4);page("history",2);tab(7);shot("analytics");tab(8);page("share",2);tab(1);
+        popup("round-computer",a->{for(Map<String,Object> r:mixed())if(ScoreKind.computer(r)){call(a,"roundDetails",MAP,r);return;}});
     }
 }
