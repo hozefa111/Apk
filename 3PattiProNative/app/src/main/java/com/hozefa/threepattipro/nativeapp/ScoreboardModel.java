@@ -8,6 +8,8 @@ final class ScoreboardModel {
         Row(String id,String name){this.id=id;this.name=name;}
     }
     boolean sessionView;
+    /** Computer rounds never belong to the running table session, so that line would only mislead. */
+    boolean withoutSession;
     final List<Row> rows=new ArrayList<>();
     final Map<String,Row> byId=new LinkedHashMap<>();
     final Set<String> leaders=new LinkedHashSet<>();
