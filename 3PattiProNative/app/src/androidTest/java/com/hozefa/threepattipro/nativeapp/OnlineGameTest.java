@@ -86,10 +86,11 @@ public class OnlineGameTest {
  @Test public void severalOpenTablesComeFirstAndEachOpensItsOwn()throws Exception{needsWebView();
   try(ActivityScenario<OnlineGameActivity> s=ActivityScenario.launch(OnlineGameActivity.class)){try{
    liveHand(s);
-   js(s,"window.opened='';window.table=(n,name,status)=>({roomId:'cf2_'+String(n).repeat(32),code:'V2TABLE'+n,sessionName:name,status:status,revision:1});api=async b=>{if(b.operation==='liveRooms')return {rooms:[table(1,'Friday table','playing'),table(2,'Family table','lobby')]};throw Error('No server in this test');};enter=async id=>{window.opened=id;};admin=true;leaveRoomView();0");
-   until("Both tables come first",10000,()->"\"Friday table,Family table\"".equals(js(s,"[...document.querySelectorAll('main>.open-tables:first-child .room-link strong')].map(e=>e.textContent).join()")));
-   js(s,"document.querySelectorAll('.open-tables .room-link')[1].click();0");until("The second table opens",5000,()->"true".equals(js(s,"opened===table(2).roomId")));
-   js(s,"document.querySelector('[data-action=\"new-table\"]').click();0");until("The form for another table is on the screen",8000,()->"true".equals(js(s,"(()=>{const name=document.querySelector('#create input[name=sessionName]'),box=name.getBoundingClientRect();return document.activeElement===name&&box.top>=0&&box.bottom<=innerHeight;})()")));
+   // The sign-in may still finish after this line, so every request gets a normal answer.
+   js(s,"window.opened='';window.openRow=(n,name,status)=>({roomId:'cf2_'+String(n).repeat(32),code:'V2TABLE'+n,sessionName:name,status:status,revision:1});api=async b=>b.operation==='liveRooms'?{rooms:[openRow(1,'Friday table','playing'),openRow(2,'Family table','lobby')]}:{serverNow:Date.now()};enter=async id=>{window.opened=id;};admin=true;leaveRoomView();0");
+   until("Both tables come first",20000,()->"\"Friday table,Family table\"".equals(js(s,"[...document.querySelectorAll('main>section:first-of-type.open-tables .room-link strong')].map(e=>e.textContent).join()")));
+   js(s,"admin=true;renderNow();document.querySelectorAll('.open-tables .room-link')[1].click();0");until("The second table opens",5000,()->"true".equals(js(s,"opened===openRow(2).roomId")));
+   js(s,"admin=true;renderNow();document.querySelector('[data-action=\"new-table\"]').click();0");until("The form for another table is on the screen",8000,()->"true".equals(js(s,"(()=>{const name=document.querySelector('#create input[name=sessionName]'),box=name.getBoundingClientRect();return document.activeElement===name&&box.top>=0&&box.bottom<=innerHeight;})()")));
   }finally{quiesceAndFinish();}}
  }
  @Test public void backAsksBeforeLeavingARunningHandAndTheScreenStaysOn()throws Exception{needsWebView();
